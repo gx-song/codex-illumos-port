@@ -26,7 +26,7 @@ use codex_code_mode::CodeModeSessionProviderFuture;
 use codex_code_mode::CodeModeSessionResultFuture;
 use codex_code_mode::GrpcCodeModeSessionProvider;
 use codex_code_mode::ProcessOwnedCodeModeSessionProvider;
-use codex_protocol::shell_environment::scrub_non_inheritable_env_vars;
+use codex_code_mode::configure_code_mode_host_environment;
 use codex_utils_process::background_command;
 use hyper_util::rt::TokioIo;
 use tokio::io::AsyncBufReadExt;
@@ -259,7 +259,7 @@ impl HostConnection {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(/*kill_on_drop*/ true);
-        scrub_non_inheritable_env_vars(command.as_std_mut());
+        configure_code_mode_host_environment(command.as_std_mut());
         let mut child = command.spawn()?;
         let stdin = child
             .stdin
