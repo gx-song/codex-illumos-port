@@ -109,6 +109,11 @@ it is explicitly provided; without a package manifest, the CLI reports that
 commit. Set `CODEX_EXPECTED_VERSION` to the actual `codex-cli <version>` output
 when running the remote smoke test.
 
+For public illumos binaries, set `CARGO_TARGET_X86_64_UNKNOWN_ILLUMOS_RUSTFLAGS`
+to `--remap-path-prefix=$HOME=/usr/src/build` with `$HOME` expanded by the build
+shell. Apply the same mapping to bundled Rust helpers and verify the stripped
+binaries contain no local home paths before archiving them.
+
 Publish through the manual port release process documented here. Do not use the
 upstream `rust-release.yml` workflow or `scripts/install/install.sh`; their
 version validation rejects this port-specific tag format.
@@ -143,7 +148,8 @@ shellcheck \
   scripts/solaris/ld.lld \
   scripts/solaris/clangd/*.sh \
   scripts/solaris/cross/*.sh \
-  scripts/solaris/cross/bin/*
+  scripts/solaris/cross/bin/{clang,clang++,ld.lld} \
+  scripts/solaris/desktop-ssh-compat/{awk,profile.sh}
 git diff --check
 gitleaks dir scripts/solaris --no-banner --redact
 git diff | gitleaks stdin --no-banner --redact

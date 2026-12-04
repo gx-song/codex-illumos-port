@@ -1,0 +1,45 @@
+#!/bin/sh
+
+# Translate the Desktop SSH loopback check on SunOS. All other awk programs
+# still run through the native interpreter.
+# shellcheck disable=SC2016
+prefix='$4 == "0A" && $2 ~ /:'
+# shellcheck disable=SC2016
+suffix='$/ {print $2}'
+
+case ${CODEX_REMOTE_PAYLOAD-} in
+    *'/proc/net/tcp /proc/net/tcp6'*'app-server proxy'*) ;;
+    *) exec /usr/bin/awk "$@" ;;
+esac
+
+if [ "$#" -ne 3 ] || [ "$2" != /proc/net/tcp ] || [ "$3" != /proc/net/tcp6 ] ||
+    [ "$(/usr/bin/uname -s)" != SunOS ] || { [ -r /proc/net/tcp ] && [ -r /proc/net/tcp6 ]; }; then
+    exec /usr/bin/awk "$@"
+fi
+
+case $1 in
+    "$prefix"[0123456789ABCDEF][0123456789ABCDEF][0123456789ABCDEF][0123456789ABCDEF]"$suffix") ;;
+    *) exec /usr/bin/awk "$@" ;;
+esac
+
+hex_port=${1#"$prefix"}
+hex_port=${hex_port%"$suffix"}
+port=$((0x$hex_port))
+snapshot=$(LC_ALL=C /usr/bin/netstat -an -P tcp) || exit 1
+
+# Inspect both address families. An IPv6 interface column can follow State.
+# Reject an incomplete snapshot and any listener beside the expected one.
+if ! printf '%s\n' "$snapshot" | LC_ALL=C /usr/bin/awk -v port="$port" '
+    $1 == "TCP:" && $2 == "IPv4" { family = 4; ipv4 = 1; next }
+    $1 == "TCP:" && $2 == "IPv6" { family = 6; ipv6 = 1; next }
+    $7 == "LISTEN" && $1 ~ ("\\." port "$") {
+        listeners++
+        if (family == 4 && $1 == "127.0.0.1." port) loopback++
+    }
+    END { exit !(ipv4 && ipv6 && listeners == 1 && loopback == 1) }
+'; then
+    echo 'Codex Desktop SSH tunnel is not the sole IPv4 loopback listener on its port' >&2
+    exit 1
+fi
+
+printf '0100007F:%s\n' "$hex_port"

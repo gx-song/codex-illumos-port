@@ -261,6 +261,11 @@ avoiding CMake host-target inference for SunOS.
 
 ## Deploy
 
+### Copy a single CLI binary
+
+Use this layout if you run the CLI directly or let Desktop launch app-server
+over SSH. A first managed daemon launch requires the package in the next section.
+
 Create the destination:
 
 ```sh
@@ -272,7 +277,7 @@ Record the expected version and checksum, then copy the binary:
 
 ```sh
 artifact=codex-rs/target/x86_64-unknown-illumos/release/codex
-export CODEX_EXPECTED_VERSION='codex-cli 0.156.1'
+export CODEX_EXPECTED_VERSION='codex-cli 0.171.0'
 export CODEX_EXPECTED_SHA256="$(shasum -a 256 "$artifact" | awk '{print $1}')"
 
 scp -o "ProxyJump=$SOLARIS_SSH_PROXY_JUMP" \
@@ -298,6 +303,105 @@ ssh -J "$SOLARIS_SSH_PROXY_JUMP" "$TARGET_SSH" \
 ```
 
 When no jump host is required, omit `-J` and the `ProxyJump` option.
+
+### Install a daemon-capable illumos package
+
+Build the full CLI and the matching [Code Mode host](#code-mode-host). Set
+`ILLUMOS_RG_BIN` to an executable `rg` built for the target illumos machine.
+Use a unique port version for each build so version reports identify the
+installed release.
+
+```sh
+release=0.171.0+illumos.1
+package_name="codex-illumos-$release"
+package_dir="$(mktemp -d "${TMPDIR:-/tmp}/codex-package.XXXXXX")/$package_name"
+artifacts=codex-rs/target/x86_64-unknown-illumos/release
+
+install -d "$package_dir/bin" "$package_dir/codex-path"
+install -m 755 "$artifacts/codex" "$package_dir/bin/codex"
+install -m 755 "$artifacts/codex-code-mode-host" "$package_dir/bin/codex-code-mode-host"
+install -m 755 "$ILLUMOS_RG_BIN" "$package_dir/codex-path/rg"
+cat >"$package_dir/codex-package.json" <<EOF
+{"version":"$release","target":"x86_64-unknown-illumos","entrypoint":"bin/codex"}
+EOF
+```
+
+Copy the whole package directory to a new directory outside `CODEX_HOME` and
+run the same binary preflight against the staged package. These commands assume
+the SSH connection variables above. For archives extracted with native SunOS
+`tar`, create the archive in USTAR format (`tar --format=ustar -czf` on the build
+host) so the extractor can read the member headers.
+
+```sh
+ssh -J "$SOLARIS_SSH_PROXY_JUMP" "$TARGET_SSH" 'mkdir -p "$HOME/.local/opt"'
+scp -r -o "ProxyJump=$SOLARIS_SSH_PROXY_JUMP" \
+  "$package_dir" "$TARGET_SSH:.local/opt/"
+
+CODEX_REMOTE_BIN=".local/opt/$package_name/bin/codex" \
+CODEX_EXPECTED_VERSION="codex-cli $release" \
+CODEX_EXPECTED_SHA256="$(shasum -a 256 "$package_dir/bin/codex" | awk '{print $1}')" \
+CODEX_EXPECT_FULL_CLI=1 \
+SOLARIS_SSH_PROXY_JUMP="$SOLARIS_SSH_PROXY_JUMP" \
+  scripts/solaris/remote-smoke-test.sh "$TARGET_SSH"
+```
+
+To check package discovery and PID tracking, run the following on the illumos
+host. This starts and stops a test daemon under a temporary `CODEX_HOME`.
+The version response should include `"backend":"pid"` and the temporary socket
+path.
+
+```sh
+(
+  set -e
+  cli="$HOME/.local/opt/codex-illumos-0.171.0+illumos.1/bin/codex"
+  CODEX_HOME="$(mktemp -d "${TMPDIR:-/tmp}/codex-daemon-smoke.XXXXXX")"
+  export CODEX_HOME
+  trap '"$cli" app-server daemon stop >/dev/null && rm -rf -- "$CODEX_HOME"' 0
+  "$cli" app-server daemon start
+  "$cli" app-server daemon restart
+  "$cli" app-server daemon version
+)
+```
+
+For the real `CODEX_HOME`, invoke `app-server daemon start` from the packaged
+CLI. On a fresh managed installation, Codex copies the package into
+`$CODEX_HOME/packages/app-server-daemon/` and selects its `current/bin/codex`.
+If Desktop already started an app-server on that socket, disconnect the SSH host
+in Desktop. Confirm the listener's PID, send `SIGTERM` to that process, and wait
+for it to exit before starting the managed daemon. Use `daemon version` to
+confirm PID management before relying on `daemon restart`. To replace an existing
+daemon package on illumos, run `app-server daemon update --from-cli` from the new
+package.
+
+### Enable Desktop MCP over SSH
+
+Some Desktop builds check the reverse TCP forward with Linux's
+`/proc/net/tcp` and `/proc/net/tcp6` before launching `codex app-server proxy`.
+On illumos, install the compatibility scripts on the remote host:
+
+```sh
+ssh "$TARGET_SSH" 'mkdir -p "$HOME/.local/share/codex/desktop-ssh-compat"'
+scp scripts/solaris/desktop-ssh-compat/awk \
+  scripts/solaris/desktop-ssh-compat/profile.sh \
+  "$TARGET_SSH:.local/share/codex/desktop-ssh-compat/"
+ssh "$TARGET_SSH" 'chmod 755 "$HOME/.local/share/codex/desktop-ssh-compat/awk"'
+```
+
+Add this block to the remote login profile, such as `~/.profile` for ksh93:
+
+```sh
+if [ -r "$HOME/.local/share/codex/desktop-ssh-compat/profile.sh" ]; then
+    . "$HOME/.local/share/codex/desktop-ssh-compat/profile.sh"
+fi
+```
+
+Reconnect Desktop to use the new login environment. The compatibility script
+uses the native TCP listener table and accepts the forward only when a single
+IPv4 loopback listener owns its port. The profile adds it to `PATH` only for
+the matching Desktop SSH command. When Desktop uses private Unix socket
+forwarding, the profile selects GNU `mv` from `/usr/gnu/bin` when available
+to support `mv -T`. Remove the profile block when using a Desktop release
+with native illumos forwarding checks.
 
 ## Configure a self-hosted gateway
 

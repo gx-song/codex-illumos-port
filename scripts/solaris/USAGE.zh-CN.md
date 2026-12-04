@@ -227,6 +227,11 @@ CODEX_BUILD_FULL_CLI=1 \
 codex-rs/target/x86_64-unknown-illumos/release/codex
 ```
 
+这个单文件可直接运行，也可供 Desktop 通过 SSH 启动 app-server。首次使用
+`codex app-server daemon start` 启动受管理的服务时，请按
+[illumos 打包与部署流程](README.md#install-a-daemon-capable-illumos-package)
+安装完整包。
+
 保留调试符号：
 
 ```sh
