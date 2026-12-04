@@ -809,10 +809,23 @@ async fn stale_creation_time_never_stops_reused_pid() {
     };
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let identities = [None];
+    #[cfg(target_os = "illumos")]
+    let process_start_time = {
+        let actual_start_time = read_process_start_time(std::process::id())
+            .await
+            .expect("process creation time");
+        let (prefix, nanos) = actual_start_time
+            .rsplit_once('.')
+            .expect("creation time with nanoseconds");
+        let nanos = (nanos.parse::<u32>().expect("nanoseconds") + 1) % 1_000_000_000;
+        format!("{prefix}.{nanos:09}")
+    };
+    #[cfg(not(target_os = "illumos"))]
+    let process_start_time = "stale".to_owned();
     for process_identity in identities {
         let record = PidRecord {
             pid: std::process::id(),
-            process_start_time: "stale".into(),
+            process_start_time: process_start_time.clone(),
             process_identity,
             executable_identity: None,
         };

@@ -78,8 +78,12 @@ async fn seeds_full_package() {
         b"runtime"
     );
     assert_eq!(
-        std::fs::read_to_string(standalone.join("auto-update-version")).expect("marker"),
-        selected.file_name().expect("name").to_string_lossy()
+        std::fs::read_to_string(standalone.join("auto-update-version")).ok(),
+        (!cfg!(target_os = "illumos")).then(|| selected
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned())
     );
     assert!(validate_package(&selected, "bin/codex").is_ok());
 
@@ -272,7 +276,11 @@ async fn standalone_seed_preserves_explicit_pin_or_latest_channel() {
         let selected = root.join("current").canonicalize().unwrap();
         assert_eq!(
             std::fs::read_to_string(root.join("auto-update-version")).ok(),
-            follows_latest.then(|| selected.file_name().unwrap().to_string_lossy().into_owned())
+            (follows_latest && !cfg!(target_os = "illumos")).then(|| selected
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned())
         );
     }
 }
@@ -303,7 +311,8 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
             )
             .unwrap();
             let root = home.join("packages/standalone");
-            let name = std::fs::read_to_string(root.join("auto-update-version")).unwrap();
+            let selection = root.join("current").read_link().unwrap();
+            let name = selection.file_name().unwrap();
             std::fs::remove_file(root.join("current")).unwrap();
             std::os::unix::fs::symlink(root.join("releases").join(name), root.join("current"))
                 .unwrap();
@@ -313,7 +322,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
         }
         let initial_root = crate::managed_install::package_root(&home);
         let legacy_release = initial_root.join("current").canonicalize().unwrap();
-        let legacy_marker = std::fs::read(initial_root.join("auto-update-version")).unwrap();
+        let legacy_marker = std::fs::read(initial_root.join("auto-update-version")).ok();
         let error = prepare_from_package(
             &daemon(&home),
             &settings,
@@ -339,7 +348,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
             legacy_release
         );
         assert_eq!(
-            std::fs::read(initial_root.join("auto-update-version")).unwrap(),
+            std::fs::read(initial_root.join("auto-update-version")).ok(),
             legacy_marker
         );
         let root = home.join("packages/app-server-daemon");
@@ -399,7 +408,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
                     legacy_release
                 );
                 assert_eq!(
-                    std::fs::read(initial_root.join("auto-update-version")).unwrap(),
+                    std::fs::read(initial_root.join("auto-update-version")).ok(),
                     legacy_marker
                 );
             }

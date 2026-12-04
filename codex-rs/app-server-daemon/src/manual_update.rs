@@ -165,6 +165,11 @@ const UNSUPPORTED_MESSAGE: &str =
 
 pub(super) async fn unsupported(daemon: &Daemon) -> Result<UpdateOutput> {
     let managed_codex_path = daemon.current_managed_codex_bin()?;
+    let message = if cfg!(target_os = "illumos") {
+        "Use `codex app-server daemon update --from-cli` from a complete illumos CLI package."
+    } else {
+        UNSUPPORTED_MESSAGE
+    };
     Ok(UpdateOutput {
         status: UpdateStatus::Unsupported,
         installed_version: managed_codex_version(&managed_codex_path).await.ok(),
@@ -173,7 +178,7 @@ pub(super) async fn unsupported(daemon: &Daemon) -> Result<UpdateOutput> {
             .ok()
             .map(|info| info.app_server_version),
         managed_codex_path,
-        message: UNSUPPORTED_MESSAGE.to_string(),
+        message: message.to_string(),
     })
 }
 

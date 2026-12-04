@@ -74,7 +74,12 @@ pub async fn update_from_cli(
             .ok()
             .map(|info| info.app_server_version),
         managed_codex_path,
-        message: "The CLI package is selected and pinned. Run `codex app-server daemon update` to return to production updates.".to_string(),
+        message: if cfg!(target_os = "illumos") {
+            "The illumos CLI package is selected and pinned."
+        } else {
+            "The CLI package is selected and pinned. Run `codex app-server daemon update` to return to production updates."
+        }
+        .to_string(),
     }))
 }
 
@@ -321,7 +326,8 @@ async fn prepare_from_package(
     let release = release.canonicalize()?;
     let standalone = home.join("packages/standalone");
     let canonical_source = source.canonicalize()?;
-    let follows_latest = mode == InstallMode::Missing
+    let follows_latest = !cfg!(target_os = "illumos")
+        && mode == InstallMode::Missing
         && stable
         && (standalone.join("current").canonicalize().ok().as_deref()
             != Some(canonical_source.as_path())

@@ -50,6 +50,9 @@ pub(crate) async fn request_manual_update(
     daemon: &Daemon,
     http_client_factory: HttpClientFactory,
 ) -> Result<crate::UpdateOutput> {
+    if cfg!(target_os = "illumos") {
+        return manual_update::unsupported(daemon).await;
+    }
     if daemon
         .pid_file
         .file_name()
