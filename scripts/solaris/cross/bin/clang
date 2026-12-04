@@ -33,12 +33,14 @@ case "${caller_target}" in
 esac
 
 linking=1
+response_input=0
 for arg in "$@"; do
   case "${arg}" in
     -c|-E|-S|-M|-MM|-fsyntax-only)
       linking=0
       break
       ;;
+    @*) response_input=1 ;;
   esac
 done
 
@@ -61,6 +63,10 @@ if [[ "${linking}" == "1" ]]; then
     "-Wl,-L,${SOLARIS_SYSROOT}/lib/amd64"
     "-Wl,-rpath,${SOLARIS_GCC_RUNTIME_RPATH}"
   )
+  if (( $# > 1024 || response_input )); then
+    exec python3 "${script_dir}/link-from-clang-plan.py" \
+      "${SOLARIS_CLANG}" "${script_dir}/ld.lld" "${args[@]}" "$@"
+  fi
 fi
 
 exec "${SOLARIS_CLANG}" "${args[@]}" "$@"

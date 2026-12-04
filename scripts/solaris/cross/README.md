@@ -20,7 +20,7 @@ Fetch a sysroot and install the host tools:
 
 ```sh
 scripts/solaris/fetch-sysroot.sh illumos-zone
-brew install llvm lld cmake ninja pkgconf
+brew install llvm lld cmake ninja pkgconf python
 ```
 
 Install the reusable environment under `$HOME/.local`:
@@ -62,6 +62,8 @@ After evaluating `env.sh`, standard build variables point to the cross tools:
 ```
 
 The output is an x86-64 ELF executable and cannot run directly on macOS.
+Large standalone link jobs use Python 3 to read Clang's link plan and pass
+the translated Solaris arguments to LLD through a response file.
 
 ## CMake
 

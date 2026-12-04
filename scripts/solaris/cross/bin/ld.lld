@@ -6,6 +6,16 @@ set -euo pipefail
 : "${SOLARIS_GCC_RUNTIME_LIBDIR:?SOLARIS_GCC_RUNTIME_LIBDIR is required}"
 : "${SOLARIS_LD:?SOLARIS_LD is required}"
 
+use_response=0
+if [[ "$#" == 1 && "$1" == --driver-args-from-stdin ]]; then
+  use_response=1
+  args=()
+  while IFS= read -r -d '' arg; do
+    args+=("${arg}")
+  done
+  set -- "${args[@]}"
+fi
+
 translated=(
   "--sysroot=${SOLARIS_SYSROOT}"
   "-L${SOLARIS_GCC_LIBDIR}"
@@ -67,5 +77,17 @@ while [[ "$#" -gt 0 ]]; do
       ;;
   esac
 done
+
+if (( use_response )); then
+  response_file="$(mktemp "${TMPDIR:-/tmp}/solaris-lld.XXXXXX")"
+  trap 'rm -f -- "${response_file}"' EXIT
+  for arg in "${translated[@]}"; do
+    arg="${arg//\\/\\\\}"
+    arg="${arg//\"/\\\"}"
+    printf '"%s"\n' "${arg}"
+  done >"${response_file}"
+  "${SOLARIS_LD}" "@${response_file}"
+  exit
+fi
 
 exec "${SOLARIS_LD}" "${translated[@]}"
