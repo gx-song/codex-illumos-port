@@ -41,9 +41,12 @@ async fn descriptor_capture_pressure_falls_back_to_direct_spawn() -> anyhow::Res
         .map(AsRawFd::as_raw_fd)
         .collect::<Vec<_>>();
     let excluded = descriptors[16].as_raw_fd();
+    // A closed descriptor can still have a /dev/fd entry on Solaris.
+    // Check after exec, so temporary shell descriptors have closed as well.
     let script = format!(
         "for fd in \"$@\"; do test -e /dev/fd/$fd || exit 10; done; \
-         test ! -e /dev/fd/{excluded} || exit 11; /bin/cat /dev/fd/$1"
+         /bin/cat /dev/fd/{excluded} >/dev/null 2>&1 && exit 11; \
+         /bin/cat /dev/fd/$1"
     );
     let mut args = vec!["-c".to_owned(), script, "sh".to_owned()];
     args.extend(targets.iter().map(ToString::to_string));
