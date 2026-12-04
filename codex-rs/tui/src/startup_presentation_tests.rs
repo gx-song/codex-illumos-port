@@ -52,14 +52,24 @@ async fn selected_profile_controls_submit_before_the_first_frame() -> anyhow::Re
 #[tokio::test]
 async fn first_frame_respects_screen_and_status_line_overrides() -> anyhow::Result<()> {
     let home = tempfile::tempdir()?;
+    let default_uses_alternate_screen = !cfg!(any(target_os = "illumos", target_os = "solaris"));
+    let default_presentation = (
+        default_uses_alternate_screen,
+        default_uses_alternate_screen,
+        true,
+    );
     for (config, args, expected) in [
-        ("", vec!["codex"], (true, true, true)),
-        ("[tui]\n", vec!["codex"], (true, true, true)),
+        ("", vec!["codex"], default_presentation),
+        (
+            "[tui]\nalternate_screen = \"auto\"\n",
+            vec!["codex"],
+            default_presentation,
+        ),
         ("", vec!["codex", "--no-alt-screen"], (false, false, true)),
         (
             "[tui]\nfullscreen_transcript = true\n",
             vec!["codex"],
-            (true, true, true),
+            default_presentation,
         ),
         (
             "[tui]\nfullscreen_transcript = true\n",
@@ -68,6 +78,21 @@ async fn first_frame_respects_screen_and_status_line_overrides() -> anyhow::Resu
         ),
         (
             "[tui]\nfullscreen_transcript = false\n",
+            vec!["codex"],
+            (default_uses_alternate_screen, false, true),
+        ),
+        (
+            "[tui]\nalternate_screen = \"always\"\n",
+            vec!["codex"],
+            (true, true, true),
+        ),
+        (
+            "[tui]\nalternate_screen = \"always\"\n",
+            vec!["codex", "--no-alt-screen"],
+            (false, false, true),
+        ),
+        (
+            "[tui]\nfullscreen_transcript = false\nalternate_screen = \"always\"\n",
             vec!["codex"],
             (true, false, true),
         ),

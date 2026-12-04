@@ -116,6 +116,10 @@ supports that behavior.
 
 ### Native terminal selection
 
+The TUI defaults to inline mode on illumos and Solaris, so the terminal can
+scroll through output and select text. Set `alternate_screen = "always"` in
+`[tui]` to opt in to fullscreen. `--no-alt-screen` overrides that setting.
+
 Fullscreen and transcript pager screens leave mouse selection to the terminal.
 They disable pointer reporting and alternate-scroll translation, so ordinary
 terminal selection and the terminal's copy shortcut remain available over SSH.

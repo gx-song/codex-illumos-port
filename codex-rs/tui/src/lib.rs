@@ -2384,7 +2384,8 @@ impl Drop for TerminalRestoreGuard {
 /// - Otherwise, respect the `tui.alternate_screen` config setting:
 ///   - `always`: Use alternate screen
 ///   - `never`: Inline mode only, preserves scrollback
-///   - `auto` (default): Use native scrollback for Terminal.app over SSH, otherwise alternate screen
+///   - `auto` (default): Use native scrollback on illumos and Solaris, and for Terminal.app
+///     over SSH. Otherwise use alternate screen.
 fn determine_alt_screen_mode(
     no_alt_screen: bool,
     tui_alternate_screen: AltScreenMode,
@@ -2397,7 +2398,9 @@ fn determine_alt_screen_mode(
     match tui_alternate_screen {
         AltScreenMode::Always => true,
         AltScreenMode::Never => false,
-        AltScreenMode::Auto => !terminal_app_over_ssh,
+        AltScreenMode::Auto => {
+            !cfg!(any(target_os = "illumos", target_os = "solaris")) && !terminal_app_over_ssh
+        }
     }
 }
 

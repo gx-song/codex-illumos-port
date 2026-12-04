@@ -262,6 +262,7 @@ fn startup_draft_renders_full_empty_and_multiline_composer_frames() {
 }
 
 #[test]
+#[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
 fn terminal_app_ssh_fallback_renders_inline_startup() {
     let pump = startup_test_pump(std::iter::empty());
     let owned_layout = super::layout::OwnedStartupLayout::new(&pump);

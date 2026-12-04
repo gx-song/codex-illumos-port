@@ -710,9 +710,13 @@ async fn startup_session_cwd_without_metadata_is_rejected() -> color_eyre::Resul
 
 #[test]
 fn alternate_screen_respects_terminal_compatibility_and_overrides() {
+    let auto_uses_alternate_screen = !cfg!(any(target_os = "illumos", target_os = "solaris"));
     for terminal_app_over_ssh in [false, true] {
         for (mode, expected) in [
-            (AltScreenMode::Auto, !terminal_app_over_ssh),
+            (
+                AltScreenMode::Auto,
+                auto_uses_alternate_screen && !terminal_app_over_ssh,
+            ),
             (AltScreenMode::Always, true),
             (AltScreenMode::Never, false),
         ] {
