@@ -1913,7 +1913,7 @@ index c0d8269bad..79830b4d34 100644
  }
  
 diff --git a/codex-rs/app-server-daemon/src/prepare_install.rs b/codex-rs/app-server-daemon/src/prepare_install.rs
-index 31670c3140..c1ae30124e 100644
+index 31670c3140..0f740dd1b5 100644
 --- a/codex-rs/app-server-daemon/src/prepare_install.rs
 +++ b/codex-rs/app-server-daemon/src/prepare_install.rs
 @@ -75,7 +75,12 @@ pub async fn update_from_cli(
@@ -1940,10 +1940,11 @@ index 31670c3140..c1ae30124e 100644
          && stable
          && (standalone.join("current").canonicalize().ok().as_deref()
              != Some(canonical_source.as_path())
-@@ -616,6 +622,7 @@ fn platform_target() -> Result<&'static str> {
+@@ -616,6 +622,8 @@ fn platform_target() -> Result<&'static str> {
      match (std::env::consts::OS, std::env::consts::ARCH) {
          ("macos", "aarch64") => Ok("aarch64-apple-darwin"),
          ("macos", "x86_64") => Ok("x86_64-apple-darwin"),
++        ("illumos", "aarch64") => Ok("aarch64-unknown-illumos"),
 +        ("illumos", "x86_64") => Ok("x86_64-unknown-illumos"),
          ("linux", "aarch64") if cfg!(target_env = "gnu") => Ok("aarch64-unknown-linux-gnu"),
          ("linux", "aarch64") => Ok("aarch64-unknown-linux-musl"),
@@ -3320,6 +3321,19 @@ index 13ebf1dbb1..51de8bbf88 100644
          let mut child = command.spawn()?;
          let stdin = child
              .stdin
+diff --git a/codex-rs/core/src/tools/handlers/unified_exec/preparation.rs b/codex-rs/core/src/tools/handlers/unified_exec/preparation.rs
+index 5982056702..985a131814 100644
+--- a/codex-rs/core/src/tools/handlers/unified_exec/preparation.rs
++++ b/codex-rs/core/src/tools/handlers/unified_exec/preparation.rs
+@@ -74,7 +74,7 @@ impl PreparedExecCommand {
+         // Legacy executors omit the platform. Unknown reported platforms use the
+         // more conservative Windows rules rather than silently weakening checks.
+         let command_platform = match environment.executor_platform_os.as_deref() {
+-            Some("linux" | "macos") => DangerousCommandPlatform::Posix,
++            Some("linux" | "macos" | "illumos" | "solaris") => DangerousCommandPlatform::Posix,
+             Some("windows") | Some(_) => DangerousCommandPlatform::Windows,
+             None => DangerousCommandPlatform::host(),
+         };
 diff --git a/codex-rs/exec-server/src/shell_snapshot_process.rs b/codex-rs/exec-server/src/shell_snapshot_process.rs
 index 095444fa2c..830641b642 100644
 --- a/codex-rs/exec-server/src/shell_snapshot_process.rs
@@ -4769,6 +4783,44 @@ index 0000000000..abf0dd2945
 +        (original_mode, vt100::MouseProtocolEncoding::Default),
 +    );
 +}
+diff --git a/codex-rs/utils/path-uri/src/platform.rs b/codex-rs/utils/path-uri/src/platform.rs
+index 90cb64efc8..6bf6ead627 100644
+--- a/codex-rs/utils/path-uri/src/platform.rs
++++ b/codex-rs/utils/path-uri/src/platform.rs
+@@ -7,6 +7,7 @@ use crate::PathConvention;
+ pub enum Platform {
+     Linux,
+     Macos,
++    Illumos,
+     Windows,
+     /// Missing or unrecognized platform metadata carries no path convention.
+     Unknown,
+@@ -18,6 +19,7 @@ impl Platform {
+         match platform_os {
+             Some("linux") => Self::Linux,
+             Some("macos") => Self::Macos,
++            Some("illumos" | "solaris") => Self::Illumos,
+             Some("windows") => Self::Windows,
+             Some(_) | None => Self::Unknown,
+         }
+@@ -29,6 +31,8 @@ impl Platform {
+             Self::Linux
+         } else if cfg!(target_os = "macos") {
+             Self::Macos
++        } else if cfg!(any(target_os = "illumos", target_os = "solaris")) {
++            Self::Illumos
+         } else if cfg!(target_os = "windows") {
+             Self::Windows
+         } else {
+@@ -39,7 +43,7 @@ impl Platform {
+     /// Derive path grammar from platform identity while preserving unknown metadata.
+     pub const fn path_convention(self) -> Option<PathConvention> {
+         match self {
+-            Self::Linux | Self::Macos => Some(PathConvention::Posix),
++            Self::Linux | Self::Macos | Self::Illumos => Some(PathConvention::Posix),
+             Self::Windows => Some(PathConvention::Windows),
+             Self::Unknown => None,
+         }
 diff --git a/codex-rs/utils/pty/src/child_tests.rs b/codex-rs/utils/pty/src/child_tests.rs
 index d6fa63ed9a..52a34f41c1 100644
 --- a/codex-rs/utils/pty/src/child_tests.rs
