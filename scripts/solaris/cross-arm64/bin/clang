@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+S="${SOLARIS_ARM64_SYSROOT:-$HOME/.cache/codex/solaris-arm64-sysroot}"
+C="${SOLARIS_CLANG:-$(command -v clang || true)}"
+: "${C:?clang is required; set SOLARIS_CLANG}"
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LD="${script_dir}/ld.lld"
+if [[ " $* " == *' --target=aarch64-unknown-solaris2.11 '* || "$#" == 0 ]]; then :; fi
+caller=""
+for a in "$@"; do case "$a" in --target=*) caller="${a#--target=}";; esac; done
+case "$caller" in ""|*solaris*|*illumos*) ;; *) exec "$C" "$@";; esac
+link=1
+for a in "$@"; do case "$a" in -c|-E|-S|-M|-MM|-fsyntax-only) link=0;; esac; done
+args=(--target=aarch64-unknown-solaris2.11 --sysroot="$S" -D__EXTENSIONS__ -D__illumos__ -D__sun__ -D__sun -D_STDC_C99)
+if [[ $link == 1 ]]; then
+ args+=(-fuse-ld="$LD" "-Wl,--sysroot=$S" "-Wl,--dynamic-linker=/lib/64/ld.so.1"
+   "-Wl,-L,$S/opt/gcc-14/lib/gcc/aarch64-unknown-solaris2.11/14.3.0"
+   "-Wl,-L,$S/opt/gcc-14/lib" "-Wl,-L,$S/usr/lib" "-Wl,-L,$S/lib"
+   "-Wl,-rpath,/opt/gcc-14/lib")
+fi
+exec "$C" "${args[@]}" "$@"

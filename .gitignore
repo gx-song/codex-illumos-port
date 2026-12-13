@@ -1,0 +1,11 @@
+# Build outputs, staging, and local caches
+/.build-logs/
+/artifacts/
+/release-artifacts/
+/release-dist/
+/arm64-rg.tmp
+*.o
+.DS_Store
+__pycache__/
+*.pyc
+scripts/solaris/sysroot/

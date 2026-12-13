@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+S="${SOLARIS_ARM64_SYSROOT:-$HOME/.cache/codex/solaris-arm64-sysroot}"
+G=$S/opt/gcc-14/lib/gcc/aarch64-unknown-solaris2.11/14.3.0
+out=("--sysroot=$S" "-L$G" "-L$S/opt/gcc-14/lib" "-L$S/usr/lib" "-L$S/lib")
+while [[ $# -gt 0 ]]; do
+ case "$1" in
+  -C|-dy|-Qn|-Qy) shift;;
+  -64) out+=(-m aarch64elf); shift;;
+  -G) out+=(-shared); shift;;
+  -h) out+=(-soname "$2"); shift 2;;
+  -R) out+=(-rpath "$2"); shift 2;;
+  -R*) out+=("-rpath=${1#-R}"); shift;;
+  -z) case "$2" in ignore) out+=(--as-needed);; record) out+=(--no-as-needed);; *) out+=(-z "$2");; esac; shift 2;;
+  crt1.o|crti.o|crtn.o|values-Xa.o|values-xpg6.o) out+=("$S/usr/lib/$1"); shift;;
+  crtbegin.o|crtbeginS.o|crtend.o|crtendS.o) out+=("$G/$1"); shift;;
+  *) out+=("$1"); shift;;
+ esac
+done
+exec "${SOLARIS_LD:-$(command -v ld.lld || true)}" "${out[@]}"

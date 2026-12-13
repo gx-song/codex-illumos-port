@@ -1,0 +1,4905 @@
+diff --git a/.github/workflows/rust-release.yml b/.github/workflows/rust-release.yml
+index fe2f650e69..cc8e7f9ad5 100644
+--- a/.github/workflows/rust-release.yml
++++ b/.github/workflows/rust-release.yml
+@@ -1782,6 +1782,17 @@ jobs:
+         if: vars.CODEX_PROVISIONED_MACOS_CANDIDATE == 'true'
+         run: rm dist/provisioned-macos-verified-candidate-*/SHA256SUMS
+ 
++      - name: Download verified provisioned macOS packages
++        if: vars.CODEX_PROVISIONED_MACOS_CANDIDATE == 'true'
++        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
++        with:
++          path: dist
++          pattern: "provisioned-macos-verified-candidate-*"
++
++      - name: Remove per-architecture checksum filenames before release upload
++        if: vars.CODEX_PROVISIONED_MACOS_CANDIDATE == 'true'
++        run: rm dist/provisioned-macos-verified-candidate-*/SHA256SUMS
++
+       - name: List
+         run: ls -R dist/
+ 
+@@ -1931,6 +1942,15 @@ jobs:
+           tag: ${{ github.ref_name }}
+           config: .github/dotslash-provisioned-config.json
+ 
++      - name: Publish the provisioned macOS package manifest
++        if: vars.CODEX_PROVISIONED_MACOS_CANDIDATE == 'true'
++        uses: facebook/dotslash-publish-release@9c9ec027515c34db9282a09a25a9cab5880b2c52 # v2
++        env:
++          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
++        with:
++          tag: ${{ github.ref_name }}
++          config: .github/dotslash-provisioned-config.json
++
+   # Publish to npm using OIDC authentication.
+   # July 31, 2025: https://github.blog/changelog/2025-07-31-npm-trusted-publishing-with-oidc-is-generally-available/
+   # npm docs: https://docs.npmjs.com/trusted-publishers
+diff --git a/codex-rs/.cargo/config.toml b/codex-rs/.cargo/config.toml
+index 2de645c21e..b9178a020a 100644
+--- a/codex-rs/.cargo/config.toml
++++ b/codex-rs/.cargo/config.toml
+@@ -19,3 +19,20 @@ rustflags = ["-C", "link-arg=/STACK:8388608", "-C", "link-arg=/arm64hazardfree"]
+ 
+ [target.'cfg(all(windows, target_env = "gnu"))']
+ rustflags = ["-C", "link-arg=-Wl,--stack,8388608"]
++
++# illumos/Solaris cross builds: rustc does not pass --gc-sections for this
++# target by default. This is harmless for `codex` (its ~145 MiB .text is almost
++# entirely live, LTO-inlined code from the full app + static native deps such as
++# BoringSSL/aws-lc-sys, ring and tree-sitter grammars, so gc-sections only trims
++# ~1%), but it IS effective for `codex-code-mode-host`, which links the vendored
++# V8 static archive (`librusty_v8.a`, ~1800 finely-sectioned object files under
++# scripts/solaris/vendor); there --gc-sections drops the large amount of
++# unreferenced V8 code. Enable section garbage collection at the final link.
++[target.x86_64-unknown-illumos]
++rustflags = ["-C", "link-arg=-Wl,--gc-sections"]
++
++# AArch64 illumos is a tier-3 Rust target; aws-lc-sys omits a CPU capability
++# setup implementation for this OS. Provide a conservative no-op object that
++# keeps the baseline capability mask at zero (portable C fallbacks).
++[target.aarch64-unknown-illumos]
++rustflags = ["-C", "link-arg=../scripts/solaris/cross-arm64/aws_lc_arm_cap.o"]
+diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
+index abceb939fe..5cf00c4d78 100644
+--- a/codex-rs/Cargo.lock
++++ b/codex-rs/Cargo.lock
+@@ -295,7 +295,7 @@ checksum = "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3"
+ 
+ [[package]]
+ name = "app_test_support"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -1950,7 +1950,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-graph-store"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+  "codex-state",
+@@ -1965,7 +1965,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-identity"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -1985,7 +1985,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-message-board-client"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -2008,7 +2008,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-message-board-extension"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-agent-message-board-client",
+  "codex-config",
+@@ -2027,7 +2027,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-message-board-host"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "chrono",
+  "codex-agent-message-board-client",
+@@ -2044,7 +2044,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-agent-roles"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-config",
+  "codex-file-system",
+@@ -2057,7 +2057,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-analytics"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-app-server-protocol",
+  "codex-features",
+@@ -2086,7 +2086,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-ansi-escape"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "ansi-to-tui",
+  "pretty_assertions",
+@@ -2097,7 +2097,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-api"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "assert_matches",
+@@ -2138,7 +2138,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "app_test_support",
+@@ -2155,6 +2155,7 @@ dependencies = [
+  "codex-arg0",
+  "codex-aws-auth",
+  "codex-backend-client",
++ "codex-build-info",
+  "codex-chatgpt",
+  "codex-cloud-config",
+  "codex-code-mode",
+@@ -2263,7 +2264,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-client"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-api",
+  "codex-app-server",
+@@ -2303,12 +2304,13 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-daemon"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "blake3",
+  "codex-app-server-protocol",
+  "codex-app-server-transport",
++ "codex-build-info",
+  "codex-config",
+  "codex-exec-server",
+  "codex-features",
+@@ -2336,7 +2338,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-protocol"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -2371,11 +2373,11 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-protocol-noop-macros"
+-version = "0.0.0"
++version = "0.177.4"
+ 
+ [[package]]
+ name = "codex-app-server-remote-client"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-app-server-protocol",
+  "codex-uds",
+@@ -2395,7 +2397,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-test-client"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -2418,7 +2420,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-app-server-transport"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -2469,7 +2471,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-apply-patch"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "assert_cmd",
+@@ -2490,7 +2492,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-arg0"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-apply-patch",
+@@ -2515,7 +2517,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-async-utils"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+  "rand 0.9.3",
+@@ -2525,7 +2527,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-attachment-store"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+  "serde",
+@@ -2535,7 +2537,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-aws-auth"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "aws-config",
+  "aws-credential-types",
+@@ -2561,7 +2563,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-backend-client"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -2588,7 +2590,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-backend-openapi-models"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "serde",
+  "serde_json",
+@@ -2597,7 +2599,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-build-info"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-install-context",
+  "pretty_assertions",
+@@ -2610,7 +2612,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-bwrap"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "cc",
+  "libc",
+@@ -2619,7 +2621,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-chatgpt"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -2643,7 +2645,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-cli"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "app_test_support",
+@@ -2747,7 +2749,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-client"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-http-client",
+  "eventsource-stream",
+@@ -2761,7 +2763,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-cloud-client"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "async-stream",
+@@ -2792,7 +2794,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-cloud-config"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "chrono",
+@@ -2822,7 +2824,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-code-mode"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-code-mode-protocol",
+  "codex-http-client",
+@@ -2846,7 +2848,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-code-mode-host"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -2878,7 +2880,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-code-mode-protocol"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+  "glob",
+@@ -2897,7 +2899,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-code-mode-runtime"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-code-mode-protocol",
+@@ -2921,11 +2923,11 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-collaboration-mode-templates"
+-version = "0.0.0"
++version = "0.177.4"
+ 
+ [[package]]
+ name = "codex-config"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -2980,7 +2982,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-config-schema"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -2989,7 +2991,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-connectors"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-config",
+@@ -3011,7 +3013,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-connectors-extension"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-connectors",
+  "codex-core-plugins",
+@@ -3025,7 +3027,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-context-fragments"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+  "codex-protocol-test-support",
+@@ -3036,7 +3038,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-core"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "arc-swap",
+@@ -3202,7 +3204,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-core-api"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-analytics",
+  "codex-app-server-protocol",
+@@ -3226,7 +3228,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-core-plugin-common"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-utils-absolute-path",
+  "semver",
+@@ -3237,7 +3239,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-core-plugins"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -3299,7 +3301,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-diagnostics"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "libc",
+  "pretty_assertions",
+@@ -3307,7 +3309,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-direct-tool-timing"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-utils-critical-path",
+  "pretty_assertions",
+@@ -3318,7 +3320,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-environment-id"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-protocol",
+@@ -3332,7 +3334,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-exec"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "assert_cmd",
+@@ -3388,7 +3390,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-exec-server"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "arc-swap",
+@@ -3463,7 +3465,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-exec-server-cli"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "assert_matches",
+@@ -3507,7 +3509,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-exec-server-protocol"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-file-system",
+@@ -3525,7 +3527,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-exec-server-test-support"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-exec-server",
+@@ -3540,7 +3542,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-execpolicy"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -3559,7 +3561,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-execpolicy-rules"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "caseless",
+  "codex-utils-absolute-path",
+@@ -3572,7 +3574,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-experimental-api-macros"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+@@ -3581,7 +3583,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-extension-api"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-api",
+  "codex-config",
+@@ -3604,7 +3606,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-extension-items"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-utils-absolute-path",
+  "codex-utils-path-uri",
+@@ -3618,7 +3620,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-external-agent-migration"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "chrono",
+  "codex-analytics",
+@@ -3649,7 +3651,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-features"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-network-policy-types",
+  "codex-protocol",
+@@ -3663,7 +3665,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-feedback"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "bytes",
+@@ -3691,7 +3693,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-file-search"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -3708,7 +3710,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-file-system"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "bytes",
+  "codex-protocol",
+@@ -3722,7 +3724,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-file-watcher"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "notify",
+  "pretty_assertions",
+@@ -3733,7 +3735,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-git-attribution"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-backend-client",
+  "codex-extension-api",
+@@ -3750,7 +3752,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-git-utils"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -3778,7 +3780,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-goal-extension"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -3803,7 +3805,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-guardian-context"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-context-fragments",
+  "codex-history",
+@@ -3819,7 +3821,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-guardian-reviewer"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-analytics",
+@@ -3857,7 +3859,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-guardian-v2"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -3902,7 +3904,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-guardian-v3"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -3944,7 +3946,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-history"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-protocol",
+@@ -3960,7 +3962,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-history-notes-extension"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-analytics",
+  "codex-client",
+@@ -3988,7 +3990,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-home"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-extension-api",
+  "codex-utils-absolute-path",
+@@ -4000,7 +4002,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-hooks"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "async-channel",
+@@ -4030,7 +4032,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-http-client"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "bytes",
+  "codex-utils-cargo-bin",
+@@ -4071,7 +4073,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-http-headers-helper"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-utils-process",
+@@ -4084,7 +4086,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-image-generation-extension"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-api",
+@@ -4115,7 +4117,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-install-context"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-utils-absolute-path",
+  "codex-utils-home-dir",
+@@ -4128,7 +4130,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-keyring-store"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "keyring",
+  "pretty_assertions",
+@@ -4139,7 +4141,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-linux-sandbox"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "async-lock",
+  "clap",
+@@ -4175,7 +4177,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-lmstudio"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-core",
+  "codex-http-client",
+@@ -4190,12 +4192,13 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-login"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+  "chrono",
+  "codex-agent-identity",
++ "codex-build-info",
+  "codex-config",
+  "codex-http-client",
+  "codex-keyring-store",
+@@ -4239,7 +4242,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-mcp"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "arc-swap",
+@@ -4295,7 +4298,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-mcp-extension"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -4328,7 +4331,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-memories-extension"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-core",
+  "codex-extension-api",
+@@ -4350,7 +4353,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-memories-read"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+  "codex-shell-command",
+@@ -4360,7 +4363,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-memories-write"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -4400,7 +4403,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-mermaid"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "insta",
+  "pretty_assertions",
+@@ -4409,7 +4412,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-message-board"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "caseless",
+@@ -4435,7 +4438,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-message-board-mcp"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -4468,7 +4471,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-message-history"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-config",
+  "memchr",
+@@ -4482,7 +4485,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-model-provider"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -4522,7 +4525,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-model-provider-info"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-client",
+  "codex-http-client",
+@@ -4540,7 +4543,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-models-manager"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "chrono",
+  "codex-http-client",
+@@ -4561,7 +4564,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-multi-env-copy-file"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-config",
+@@ -4587,7 +4590,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-mxc-sandbox"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-network-proxy",
+@@ -4607,7 +4610,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-network-policy-types"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "schemars 0.8.22",
+  "serde",
+@@ -4615,7 +4618,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-network-proxy"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "aws-credential-types",
+@@ -4669,7 +4672,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-ollama"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "assert_matches",
+  "async-stream",
+@@ -4690,7 +4693,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-otel"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "arc-swap",
+  "bytes",
+@@ -4734,7 +4737,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-otel-trace-websocket"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -4745,7 +4748,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-plugin"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-config",
+  "codex-core-plugin-common",
+@@ -4760,7 +4763,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-plugin-archive-verification"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "app_test_support",
+@@ -4789,7 +4792,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-plugin-host"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-utils-cargo-bin",
+  "codex-utils-process",
+@@ -4806,7 +4809,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-process-hardening"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "libc",
+  "pretty_assertions",
+@@ -4814,7 +4817,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-prompts"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-collaboration-mode-templates",
+@@ -4834,7 +4837,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-protocol"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "chardetng",
+@@ -4882,14 +4885,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-protocol-test-support"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+ ]
+ 
+ [[package]]
+ name = "codex-queue-extension"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-core",
+@@ -4911,7 +4914,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-realtime-webrtc"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-build-info",
+@@ -4930,7 +4933,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-response-debug-context"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-api",
+@@ -4942,7 +4945,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-responses-api-proxy"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "bytes",
+@@ -4966,7 +4969,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-rmcp-client"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "axum",
+@@ -5019,7 +5022,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-rollout"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -5053,7 +5056,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-rollout-trace"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-code-mode",
+@@ -5072,7 +5075,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-runtime-agent-instance"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "bytes",
+@@ -5101,7 +5104,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-sandboxing"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-mxc-sandbox",
+@@ -5129,7 +5132,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-secrets"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "age",
+  "anyhow",
+@@ -5150,7 +5153,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-shell-command"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -5174,7 +5177,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-skills"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+  "codex-shell-command",
+@@ -5191,7 +5194,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-skills-extension"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "assert_matches",
+  "blake3",
+@@ -5230,7 +5233,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-state"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "chrono",
+@@ -5261,7 +5264,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-statsig"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "bytes",
+@@ -5285,7 +5288,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-tcp-tunnel"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "bytes",
+@@ -5311,7 +5314,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-terminal-detection"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+  "supports-color 3.0.2",
+@@ -5320,7 +5323,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-test-binary-support"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-arg0",
+  "tempfile",
+@@ -5328,7 +5331,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-thread-context-ids"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+  "codex-thread-context-ids-test-support",
+@@ -5338,14 +5341,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-thread-context-ids-test-support"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-thread-context-ids",
+ ]
+ 
+ [[package]]
+ name = "codex-thread-manager-sample"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "clap",
+@@ -5356,7 +5359,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-thread-store"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "caseless",
+  "chrono",
+@@ -5389,14 +5392,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-tool-call-id"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "serde",
+ ]
+ 
+ [[package]]
+ name = "codex-tools"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "bitflags 2.13.1",
+  "codex-attachment-store",
+@@ -5422,7 +5425,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-tui"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "app_test_support",
+@@ -5434,6 +5437,7 @@ dependencies = [
+  "cap-std",
+  "chrono",
+  "clap",
++ "clap_complete",
+  "clipboard-win",
+  "codex-ansi-escape",
+  "codex-api",
+@@ -5448,6 +5452,7 @@ dependencies = [
+  "codex-connectors",
+  "codex-context-fragments",
+  "codex-core-plugins",
++ "codex-exec",
+  "codex-exec-server",
+  "codex-features",
+  "codex-feedback",
+@@ -5568,7 +5573,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-turn-milestones"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+  "pretty_assertions",
+@@ -5576,7 +5581,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-uds"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "async-io",
+  "libc",
+@@ -5590,7 +5595,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-user-input"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-protocol",
+@@ -5604,7 +5609,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-user-verification"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "block2",
+@@ -5625,7 +5630,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-absolute-path"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "dirs",
+  "dunce",
+@@ -5639,14 +5644,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-approval-presets"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-audio"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-protocol",
+@@ -5661,7 +5666,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-cache"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "lru",
+  "sha1 0.10.6",
+@@ -5670,7 +5675,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-cached-str"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "schemars 0.8.22",
+  "serde",
+@@ -5681,7 +5686,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-cargo-bin"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "assert_cmd",
+  "runfiles",
+@@ -5690,7 +5695,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-cli"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "clap",
+  "codex-protocol",
+@@ -5702,25 +5707,25 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-critical-path"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-elapsed"
+-version = "0.0.0"
++version = "0.177.4"
+ 
+ [[package]]
+ name = "codex-utils-fuzzy-match"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "nucleo",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-git-discovery"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-git-utils",
+  "codex-utils-absolute-path",
+@@ -5733,14 +5738,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-head-tail-buffer"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-home-dir"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-utils-absolute-path",
+  "dirs",
+@@ -5750,7 +5755,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-image"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "blake3",
+@@ -5766,7 +5771,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-json-to-toml"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+  "serde_json",
+@@ -5775,7 +5780,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-model-facing-id"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "blake3",
+  "pretty_assertions",
+@@ -5788,7 +5793,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-oss"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-http-client",
+  "codex-lmstudio",
+@@ -5800,7 +5805,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-output-truncation"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+  "codex-utils-string",
+@@ -5810,7 +5815,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-path"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-utils-absolute-path",
+  "dunce",
+@@ -5821,7 +5826,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-path-uri"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-utils-absolute-path",
+@@ -5837,7 +5842,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-plugins"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-exec-server-protocol",
+  "codex-utils-absolute-path",
+@@ -5847,7 +5852,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-process"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+  "tokio",
+@@ -5855,7 +5860,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-pty"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-utils-cargo-bin",
+@@ -5875,7 +5880,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-redacted-string"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "schemars 0.8.22",
+  "serde",
+@@ -5883,14 +5888,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-rustls-provider"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "rustls",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-sandbox-summary"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-protocol",
+  "codex-utils-absolute-path",
+@@ -5900,7 +5905,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-sleep-inhibitor"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "core-foundation 0.9.4",
+  "libc",
+@@ -5910,14 +5915,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-stream-parser"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+ ]
+ 
+ [[package]]
+ name = "codex-utils-string"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+  "regex-lite",
+@@ -5927,14 +5932,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-utils-template"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+ ]
+ 
+ [[package]]
+ name = "codex-v8-poc"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "pretty_assertions",
+  "v8",
+@@ -5942,7 +5947,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-voice-host"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-install-context",
+@@ -5971,7 +5976,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-web-search-extension"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-api",
+  "codex-core",
+@@ -5995,7 +6000,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-websocket-auth"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -6014,7 +6019,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-websocket-client"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "codex-http-client",
+  "codex-utils-rustls-provider",
+@@ -6031,7 +6036,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-windows-sandbox"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "base64 0.22.1",
+@@ -6061,7 +6066,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-windows-sandbox-service"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-cloud-config",
+@@ -6079,14 +6084,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-windows-sandbox-test-support"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "dirs",
+ ]
+ 
+ [[package]]
+ name = "codex-workload-identity"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "base64 0.22.1",
+  "codex-http-client",
+@@ -6108,7 +6113,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "codex-worktree"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "codex-git-utils",
+@@ -6383,7 +6388,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "core_test_support"
+-version = "0.0.0"
++version = "0.177.4"
+ dependencies = [
+  "anyhow",
+  "assert_cmd",
+@@ -10688,6 +10693,12 @@ version = "0.17.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4d1e908a416d6e9f725743b84a36feea40c4c131e805fbc26d61f9f451f36080"
+ 
++[[package]]
++name = "linked-hash-map"
++version = "0.5.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0717cef1bc8b636c6e1c1bbdefc09e6322da8a9321966e8928ef80d20f7f770f"
++
+ [[package]]
+ name = "linkify"
+ version = "0.11.0"
+@@ -15975,6 +15986,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "656b45c05d95a5704399aeef6bd0ddec7b2b3531b7c9e900abbf7c4d2190c925"
+ dependencies = [
+  "bincode",
++ "fancy-regex 0.16.2",
+  "flate2",
+  "fnv",
+  "once_cell",
+@@ -15986,6 +15998,7 @@ dependencies = [
+  "serde_json",
+  "thiserror 2.0.18",
+  "walkdir",
++ "yaml-rust",
+ ]
+ 
+ [[package]]
+@@ -18647,6 +18660,15 @@ version = "0.13.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "66fee0b777b0f5ac1c69bb06d361268faafa61cd4682ae064a171c16c433e9e4"
+ 
++[[package]]
++name = "yaml-rust"
++version = "0.4.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "56c1936c4cc7a1c9ab21a1ebb602eb942ba868cbd44a99cb7cdc5892335e1c85"
++dependencies = [
++ "linked-hash-map",
++]
++
+ [[package]]
+ name = "yansi"
+ version = "1.0.1"
+diff --git a/codex-rs/app-server-daemon/Cargo.toml b/codex-rs/app-server-daemon/Cargo.toml
+index 6035f3fe65..0d61cf9a71 100644
+--- a/codex-rs/app-server-daemon/Cargo.toml
++++ b/codex-rs/app-server-daemon/Cargo.toml
+@@ -16,6 +16,7 @@ workspace = true
+ anyhow = { workspace = true }
+ codex-app-server-protocol = { workspace = true }
+ codex-app-server-transport = { workspace = true }
++codex-build-info = { workspace = true }
+ codex-config = { workspace = true }
+ codex-exec-server = { workspace = true }
+ codex-features = { workspace = true }
+diff --git a/codex-rs/app-server-daemon/src/backend/pid.rs b/codex-rs/app-server-daemon/src/backend/pid.rs
+index 97738dd8e2..763e814160 100644
+--- a/codex-rs/app-server-daemon/src/backend/pid.rs
++++ b/codex-rs/app-server-daemon/src/backend/pid.rs
+@@ -23,7 +23,7 @@ use serde::Serialize;
+ use tokio::fs;
+ use tokio::io::AsyncReadExt;
+ use tokio::io::AsyncSeekExt;
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "illumos")))]
+ use tokio::process::Command;
+ use tokio::time::sleep;
+ 
+@@ -623,6 +623,11 @@ async fn process_matches_record(record: &PidRecord) -> Result<bool> {
+         let (state, start_time) = read_process_details(record.pid).await?;
+         let matches = start_time == record.process_start_time;
+         let is_zombie = state.starts_with('Z');
++        // illumos procfs supplies a locale-independent, nanosecond creation time.
++        #[cfg(target_os = "illumos")]
++        if record.process_start_time.starts_with("pr_create:") {
++            return Ok((is_zombie, matches));
++        }
+         if !matches && !is_zombie {
+             bail!(
+                 "cannot verify pid-managed process {}: legacy start time changed; PID record retained. \
+@@ -814,7 +819,24 @@ async fn read_process_start_time(pid: u32) -> Result<String> {
+     Ok(read_process_details(pid).await?.1)
+ }
+ 
+-#[cfg(unix)]
++#[cfg(target_os = "illumos")]
++async fn read_process_details(pid: u32) -> Result<(String, String)> {
++    // The LP64 prusage_t prefix in <sys/procfs.h> is two 32-bit fields
++    // followed by pr_tstamp, pr_create and pr_term (timestruc_t pairs).
++    // Unlike psinfo.pr_start, pr_create survives the transition to a zombie.
++    let mut usage = fs::File::open(format!("/proc/{pid}/usage"))
++        .await
++        .with_context(|| format!("failed to open process usage for pid {pid}"))?;
++    let mut prefix = [0u8; 56];
++    usage.read_exact(&mut prefix).await?;
++    let seconds = i64::from_ne_bytes(prefix[24..32].try_into()?);
++    let nanos = i64::from_ne_bytes(prefix[32..40].try_into()?);
++    let terminated = prefix[40..56].iter().any(|byte| *byte != 0);
++    let state = if terminated { "Z" } else { "live" };
++    Ok((state.to_owned(), format!("pr_create:{seconds}.{nanos:09}")))
++}
++
++#[cfg(all(unix, not(target_os = "illumos")))]
+ async fn read_process_details(pid: u32) -> Result<(String, String)> {
+     let output = Command::new("ps")
+         .args(["-p", &pid.to_string(), "-o", "stat=", "-o", "lstart="])
+diff --git a/codex-rs/app-server-daemon/src/backend/pid_tests.rs b/codex-rs/app-server-daemon/src/backend/pid_tests.rs
+index 5deb52bb07..0ad93a2e49 100644
+--- a/codex-rs/app-server-daemon/src/backend/pid_tests.rs
++++ b/codex-rs/app-server-daemon/src/backend/pid_tests.rs
+@@ -813,10 +813,23 @@ async fn stale_creation_time_never_stops_reused_pid() {
+     };
+     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+     let identities = [None];
++    #[cfg(target_os = "illumos")]
++    let process_start_time = {
++        let actual_start_time = read_process_start_time(std::process::id())
++            .await
++            .expect("process creation time");
++        let (prefix, nanos) = actual_start_time
++            .rsplit_once('.')
++            .expect("creation time with nanoseconds");
++        let nanos = (nanos.parse::<u32>().expect("nanoseconds") + 1) % 1_000_000_000;
++        format!("{prefix}.{nanos:09}")
++    };
++    #[cfg(not(target_os = "illumos"))]
++    let process_start_time = "stale".to_owned();
+     for process_identity in identities {
+         let record = PidRecord {
+             pid: std::process::id(),
+-            process_start_time: "stale".into(),
++            process_start_time: process_start_time.clone(),
+             process_identity,
+             executable_identity: None,
+         };
+diff --git a/codex-rs/app-server-daemon/src/lib.rs b/codex-rs/app-server-daemon/src/lib.rs
+index fecc94a8df..9dcfd806ed 100644
+--- a/codex-rs/app-server-daemon/src/lib.rs
++++ b/codex-rs/app-server-daemon/src/lib.rs
+@@ -1000,7 +1000,7 @@ impl Daemon {
+             managed_codex_path: managed.managed_codex_bin,
+             managed_codex_version,
+             socket_path: self.socket_path.clone(),
+-            cli_version: env!("CARGO_PKG_VERSION").to_string(),
++            cli_version: codex_build_info::BuildInfo::get().to_string(),
+             app_server_version: info.app_server_version,
+         })
+     }
+@@ -1040,6 +1040,10 @@ impl Daemon {
+ 
+     async fn ensure_managed_updater(&self, settings: &DaemonSettings) -> Result<bool> {
+         let updater = backend::pid_update_loop_backend(self.backend_paths(settings));
++        if cfg!(target_os = "illumos") {
++            updater.stop().await?;
++            return Ok(false);
++        }
+         let allowed = if settings.auto_update_enabled {
+             crate::update_policy::allowed(self).await
+         } else {
+@@ -1116,7 +1120,8 @@ impl Daemon {
+     }
+ 
+     async fn is_bootstrapped(&self, settings: &DaemonSettings) -> Result<bool> {
+-        if !settings.auto_update_enabled
++        if cfg!(target_os = "illumos")
++            || !settings.auto_update_enabled
+             || !crate::update_policy::allowed(self).await.unwrap_or(false)
+             || !self.is_stable_standalone_release()?
+             || !managed_install::supports_daemon_update_loop(&self.managed_codex_bin).await
+@@ -1235,7 +1240,7 @@ impl Daemon {
+             managed_codex_path: self.managed_codex_bin.clone(),
+             managed_codex_version,
+             socket_path: self.socket_path.clone(),
+-            cli_version: Some(env!("CARGO_PKG_VERSION").to_string()),
++            cli_version: Some(codex_build_info::BuildInfo::get().to_string()),
+             app_server_version,
+         }
+     }
+@@ -1252,7 +1257,7 @@ impl Daemon {
+             backend,
+             remote_control_enabled,
+             socket_path: self.socket_path.clone(),
+-            cli_version: env!("CARGO_PKG_VERSION").to_string(),
++            cli_version: codex_build_info::BuildInfo::get().to_string(),
+             app_server_version,
+         }
+     }
+diff --git a/codex-rs/app-server-daemon/src/manual_update.rs b/codex-rs/app-server-daemon/src/manual_update.rs
+index c0d8269bad..79830b4d34 100644
+--- a/codex-rs/app-server-daemon/src/manual_update.rs
++++ b/codex-rs/app-server-daemon/src/manual_update.rs
+@@ -165,6 +165,11 @@ const UNSUPPORTED_MESSAGE: &str =
+ 
+ pub(super) async fn unsupported(daemon: &Daemon) -> Result<UpdateOutput> {
+     let managed_codex_path = daemon.current_managed_codex_bin()?;
++    let message = if cfg!(target_os = "illumos") {
++        "Use `codex app-server daemon update --from-cli` from a complete illumos CLI package."
++    } else {
++        UNSUPPORTED_MESSAGE
++    };
+     Ok(UpdateOutput {
+         status: UpdateStatus::Unsupported,
+         installed_version: managed_codex_version(&managed_codex_path).await.ok(),
+@@ -173,7 +178,7 @@ pub(super) async fn unsupported(daemon: &Daemon) -> Result<UpdateOutput> {
+             .ok()
+             .map(|info| info.app_server_version),
+         managed_codex_path,
+-        message: UNSUPPORTED_MESSAGE.to_string(),
++        message: message.to_string(),
+     })
+ }
+ 
+diff --git a/codex-rs/app-server-daemon/src/prepare_install.rs b/codex-rs/app-server-daemon/src/prepare_install.rs
+index 31670c3140..c1ae30124e 100644
+--- a/codex-rs/app-server-daemon/src/prepare_install.rs
++++ b/codex-rs/app-server-daemon/src/prepare_install.rs
+@@ -75,7 +75,12 @@ pub async fn update_from_cli(
+             .ok()
+             .map(|info| info.app_server_version),
+         managed_codex_path,
+-        message: "The CLI package is selected and pinned. Run `codex app-server daemon update` to return to production updates.".to_string(),
++        message: if cfg!(target_os = "illumos") {
++            "The illumos CLI package is selected and pinned."
++        } else {
++            "The CLI package is selected and pinned. Run `codex app-server daemon update` to return to production updates."
++        }
++        .to_string(),
+     }))
+ }
+ 
+@@ -387,7 +392,8 @@ async fn prepare_from_package(
+     let release = release.canonicalize()?;
+     let standalone = home.join("packages/standalone");
+     let canonical_source = source.canonicalize()?;
+-    let follows_latest = mode == InstallMode::Missing
++    let follows_latest = !cfg!(target_os = "illumos")
++        && mode == InstallMode::Missing
+         && stable
+         && (standalone.join("current").canonicalize().ok().as_deref()
+             != Some(canonical_source.as_path())
+@@ -616,6 +622,7 @@ fn platform_target() -> Result<&'static str> {
+     match (std::env::consts::OS, std::env::consts::ARCH) {
+         ("macos", "aarch64") => Ok("aarch64-apple-darwin"),
+         ("macos", "x86_64") => Ok("x86_64-apple-darwin"),
++        ("illumos", "x86_64") => Ok("x86_64-unknown-illumos"),
+         ("linux", "aarch64") if cfg!(target_env = "gnu") => Ok("aarch64-unknown-linux-gnu"),
+         ("linux", "aarch64") => Ok("aarch64-unknown-linux-musl"),
+         ("linux", "x86_64") if cfg!(target_env = "gnu") => Ok("x86_64-unknown-linux-gnu"),
+diff --git a/codex-rs/app-server-daemon/src/prepare_install_tests.rs b/codex-rs/app-server-daemon/src/prepare_install_tests.rs
+index 3777abcf48..5cd3a2371e 100644
+--- a/codex-rs/app-server-daemon/src/prepare_install_tests.rs
++++ b/codex-rs/app-server-daemon/src/prepare_install_tests.rs
+@@ -78,8 +78,12 @@ async fn seeds_full_package() {
+         b"runtime"
+     );
+     assert_eq!(
+-        std::fs::read_to_string(standalone.join("auto-update-version")).expect("marker"),
+-        selected.file_name().expect("name").to_string_lossy()
++        std::fs::read_to_string(standalone.join("auto-update-version")).ok(),
++        (!cfg!(target_os = "illumos")).then(|| selected
++            .file_name()
++            .expect("name")
++            .to_string_lossy()
++            .into_owned())
+     );
+     assert!(validate_package(&selected, "bin/codex").is_ok());
+ 
+@@ -272,7 +276,11 @@ async fn standalone_seed_preserves_explicit_pin_or_latest_channel() {
+         let selected = root.join("current").canonicalize().unwrap();
+         assert_eq!(
+             std::fs::read_to_string(root.join("auto-update-version")).ok(),
+-            follows_latest.then(|| selected.file_name().unwrap().to_string_lossy().into_owned())
++            (follows_latest && !cfg!(target_os = "illumos")).then(|| selected
++                .file_name()
++                .unwrap()
++                .to_string_lossy()
++                .into_owned())
+         );
+     }
+ }
+@@ -303,7 +311,8 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
+             )
+             .unwrap();
+             let root = home.join("packages/standalone");
+-            let name = std::fs::read_to_string(root.join("auto-update-version")).unwrap();
++            let selection = root.join("current").read_link().unwrap();
++            let name = selection.file_name().unwrap();
+             std::fs::remove_file(root.join("current")).unwrap();
+             std::os::unix::fs::symlink(root.join("releases").join(name), root.join("current"))
+                 .unwrap();
+@@ -313,7 +322,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
+         }
+         let initial_root = crate::managed_install::package_root(&home);
+         let legacy_release = initial_root.join("current").canonicalize().unwrap();
+-        let legacy_marker = std::fs::read(initial_root.join("auto-update-version")).unwrap();
++        let legacy_marker = std::fs::read(initial_root.join("auto-update-version")).ok();
+         let error = prepare_from_package(
+             &daemon(&home),
+             &settings,
+@@ -339,7 +348,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
+             legacy_release
+         );
+         assert_eq!(
+-            std::fs::read(initial_root.join("auto-update-version")).unwrap(),
++            std::fs::read(initial_root.join("auto-update-version")).ok(),
+             legacy_marker
+         );
+         let root = home.join("packages/app-server-daemon");
+@@ -399,7 +408,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
+                     legacy_release
+                 );
+                 assert_eq!(
+-                    std::fs::read(initial_root.join("auto-update-version")).unwrap(),
++                    std::fs::read(initial_root.join("auto-update-version")).ok(),
+                     legacy_marker
+                 );
+             }
+diff --git a/codex-rs/app-server-daemon/src/update_loop.rs b/codex-rs/app-server-daemon/src/update_loop.rs
+index 7034cae804..24e86233de 100644
+--- a/codex-rs/app-server-daemon/src/update_loop.rs
++++ b/codex-rs/app-server-daemon/src/update_loop.rs
+@@ -50,6 +50,9 @@ pub(crate) async fn request_manual_update(
+     daemon: &Daemon,
+     http_client_factory: HttpClientFactory,
+ ) -> Result<crate::UpdateOutput> {
++    if cfg!(target_os = "illumos") {
++        return manual_update::unsupported(daemon).await;
++    }
+     if daemon
+         .pid_file
+         .file_name()
+diff --git a/codex-rs/app-server/Cargo.toml b/codex-rs/app-server/Cargo.toml
+index 911dab6f54..46894d2482 100644
+--- a/codex-rs/app-server/Cargo.toml
++++ b/codex-rs/app-server/Cargo.toml
+@@ -27,6 +27,7 @@ workspace = true
+ [dependencies]
+ codex-app-server-remote-client = { workspace = true }
+ codex-agent-message-board-host = { workspace = true }
++codex-build-info = { workspace = true }
+ codex-utils-process = { workspace = true }
+ anyhow = { workspace = true }
+ base64 = { workspace = true }
+diff --git a/codex-rs/app-server/src/lib.rs b/codex-rs/app-server/src/lib.rs
+index 0aece23bef..53cd9b268f 100644
+--- a/codex-rs/app-server/src/lib.rs
++++ b/codex-rs/app-server/src/lib.rs
+@@ -1513,9 +1513,12 @@ fn test_user_config_file_from_env() -> Option<std::path::PathBuf> {
+ }
+ 
+ fn loader_overrides_with_test_user_config_file(
+-    mut loader_overrides: LoaderOverrides,
++    loader_overrides: LoaderOverrides,
+     test_user_config_file: Option<std::path::PathBuf>,
+ ) -> IoResult<LoaderOverrides> {
++    #[cfg(debug_assertions)]
++    let mut loader_overrides = loader_overrides;
++
+     #[cfg(debug_assertions)]
+     if let Some(path) = test_user_config_file {
+         let path = AbsolutePathBuf::from_absolute_path(path).map_err(|err| {
+diff --git a/codex-rs/app-server/src/startup_config.rs b/codex-rs/app-server/src/startup_config.rs
+index eaa9de8c02..8efba639c1 100644
+--- a/codex-rs/app-server/src/startup_config.rs
++++ b/codex-rs/app-server/src/startup_config.rs
+@@ -57,7 +57,7 @@ pub struct StartupConfigArgs {
+ #[derive(Serialize)]
+ #[serde(rename_all = "camelCase")]
+ struct StartupConfig {
+-    app_server_version: &'static str,
++    app_server_version: String,
+     config_requirements: ConfigRequirementsReadResponse,
+ }
+ 
+@@ -172,7 +172,7 @@ async fn read_startup_config(
+     );
+     let requirements = config.config_layer_stack.requirements_toml();
+     Ok(StartupConfig {
+-        app_server_version: env!("CARGO_PKG_VERSION"),
++        app_server_version: codex_build_info::BuildInfo::get().to_string(),
+         config_requirements: ConfigRequirementsReadResponse {
+             supports_independent_speed_modes: Some(true),
+             requirements: map_requirements_to_api(
+diff --git a/codex-rs/build-info/src/build_info_tests.rs b/codex-rs/build-info/src/build_info_tests.rs
+index d5420e373a..30ecdf2eca 100644
+--- a/codex-rs/build-info/src/build_info_tests.rs
++++ b/codex-rs/build-info/src/build_info_tests.rs
+@@ -10,6 +10,14 @@ use crate::build_id;
+ 
+ const BUILD_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+ 
++fn expected_standalone_version() -> Version {
++    if cfg!(any(target_os = "illumos", target_os = "solaris")) {
++        Version::parse(env!("CARGO_PKG_VERSION")).expect("valid package version")
++    } else {
++        Version::new(0, 0, 0)
++    }
++}
++
+ /// A packaged runtime takes its release identity from its package manifest.
+ #[test]
+ fn packaged_runtime_uses_manifest_version() {
+@@ -52,7 +60,7 @@ fn unpackaged_runtime_uses_build_commit() {
+     assert_eq!(
+         BuildInfo::resolve(&context, BUILD_COMMIT),
+         BuildInfo {
+-            version: Version::new(0, 0, 0),
++            version: expected_standalone_version(),
+             build_commit: BUILD_COMMIT.to_string(),
+             target: Some(env!("CODEX_BUILD_TARGET").to_string()),
+         },
+@@ -79,7 +87,7 @@ fn legacy_package_without_version_uses_build_commit() {
+     assert_eq!(
+         BuildInfo::resolve(&context, BUILD_COMMIT),
+         BuildInfo {
+-            version: Version::new(0, 0, 0),
++            version: expected_standalone_version(),
+             build_commit: BUILD_COMMIT.to_string(),
+             target: Some(env!("CODEX_BUILD_TARGET").to_string()),
+         },
+@@ -109,7 +117,7 @@ fn invalid_package_version_uses_build_commit() {
+     assert_eq!(
+         BuildInfo::resolve(&context, BUILD_COMMIT),
+         BuildInfo {
+-            version: Version::new(0, 0, 0),
++            version: expected_standalone_version(),
+             build_commit: BUILD_COMMIT.to_string(),
+             target: Some(env!("CODEX_BUILD_TARGET").to_string()),
+         },
+diff --git a/codex-rs/build-info/src/lib.rs b/codex-rs/build-info/src/lib.rs
+index 619918b15c..2d0dfc4b59 100644
+--- a/codex-rs/build-info/src/lib.rs
++++ b/codex-rs/build-info/src/lib.rs
+@@ -114,8 +114,15 @@ impl BuildInfo {
+             };
+         }
+ 
++        // illumos also ships the CLI as a standalone executable. Release tags
++        // carry their version in Cargo; main uses 0.0.0 and retains its Git identity.
++        #[cfg(any(target_os = "illumos", target_os = "solaris"))]
++        let version = Version::parse(env!("CARGO_PKG_VERSION")).expect("valid Cargo version");
++        #[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
++        let version = Version::new(0, 0, 0);
++
+         Self {
+-            version: Version::new(0, 0, 0),
++            version,
+             build_commit: build_commit.to_owned(),
+             target: Some(env!("CODEX_BUILD_TARGET").to_owned()),
+         }
+diff --git a/codex-rs/cli/src/main.rs b/codex-rs/cli/src/main.rs
+index 9e6de17097..59e460f7d4 100644
+--- a/codex-rs/cli/src/main.rs
++++ b/codex-rs/cli/src/main.rs
+@@ -39,6 +39,7 @@ use std::io::IsTerminal;
+ use std::io::Write;
+ use std::path::PathBuf;
+ use std::sync::Arc;
++use std::sync::LazyLock;
+ 
+ #[cfg(all(
+     target_os = "linux",
+@@ -74,6 +75,8 @@ mod remote_control_cmd;
+ #[cfg(target_os = "windows")]
+ mod sandbox_setup;
+ mod sandbox_uninstall;
++#[cfg(any(target_os = "illumos", target_os = "solaris", test))]
++mod ssh_ready_marker;
+ mod state_db_recovery;
+ #[cfg(not(windows))]
+ mod wsl_paths;
+@@ -107,13 +110,18 @@ use codex_protocol::auth::AuthMode;
+ use codex_protocol::protocol::AskForApproval;
+ use codex_protocol::user_input::UserInput;
+ 
++// Use the same package identity as the TUI and app-server instead of Cargo's
++// placeholder version on main. Unpackaged builds expose the stamped commit.
++static CLI_VERSION: LazyLock<String> =
++    LazyLock::new(|| codex_build_info::BuildInfo::get().to_string());
++
+ /// Codex CLI
+ ///
+ /// If no subcommand is specified, options will be forwarded to the interactive CLI.
+ #[derive(Debug, Parser)]
+ #[clap(
+     author,
+-    version,
++    version = CLI_VERSION.as_str(),
+     // If a sub‑command is given, ignore requirements of the default args.
+     subcommand_negates_reqs = true,
+     // The executable is sometimes invoked via a platform‑specific name like
+@@ -1555,6 +1563,8 @@ async fn dispatch_cli(
+                     }
+                 },
+                 Some(AppServerSubcommand::Proxy(proxy_cli)) => {
++                    #[cfg(any(target_os = "illumos", target_os = "solaris"))]
++                    ssh_ready_marker::emit_desktop_marker_if_needed()?;
+                     let socket_path = match proxy_cli.socket_path {
+                         Some(socket_path) => socket_path,
+                         None => {
+diff --git a/codex-rs/cli/src/ssh_ready_marker.rs b/codex-rs/cli/src/ssh_ready_marker.rs
+new file mode 100644
+index 0000000000..fa38134701
+--- /dev/null
++++ b/codex-rs/cli/src/ssh_ready_marker.rs
+@@ -0,0 +1,87 @@
++#[cfg(any(target_os = "illumos", target_os = "solaris"))]
++use std::io;
++#[cfg(any(target_os = "illumos", target_os = "solaris", test))]
++use std::io::Write;
++#[cfg(any(target_os = "illumos", target_os = "solaris"))]
++use std::process::Command;
++
++const MARKER_LEN: usize = 8;
++
++#[derive(Debug, Eq, PartialEq)]
++struct DesktopMarker<'a> {
++    encoded: &'a str,
++    bytes: [u8; MARKER_LEN],
++}
++
++struct ShellMarkerOutput<'a> {
++    succeeded: bool,
++    bytes: &'a [u8],
++}
++
++#[cfg(any(target_os = "illumos", target_os = "solaris"))]
++pub(crate) fn emit_desktop_marker_if_needed() -> io::Result<()> {
++    let Ok(payload) = std::env::var("CODEX_REMOTE_PAYLOAD") else {
++        return Ok(());
++    };
++    let Some(marker) = decode_desktop_marker(&payload) else {
++        return Ok(());
++    };
++
++    let shell_output = Command::new("/bin/sh")
++        .args([
++            "-c",
++            "printf '%b' \"$1\"",
++            "codex-ssh-ready-marker-check",
++            marker.encoded,
++        ])
++        .output()?;
++    let mut stdout = io::stdout().lock();
++    write_marker_if_needed(
++        &marker,
++        ShellMarkerOutput {
++            succeeded: shell_output.status.success(),
++            bytes: &shell_output.stdout,
++        },
++        &mut stdout,
++    )
++}
++
++fn write_marker_if_needed(
++    marker: &DesktopMarker<'_>,
++    shell_output: ShellMarkerOutput<'_>,
++    output: &mut impl Write,
++) -> std::io::Result<()> {
++    if shell_output.succeeded && shell_output.bytes == marker.bytes {
++        return Ok(());
++    }
++
++    // ksh93 requires `\0ddd` for octal escapes in `printf %b`, while the
++    // desktop SSH bootstrap currently sends `\ddd`.
++    output.write_all(&marker.bytes)?;
++    output.flush()
++}
++
++fn decode_desktop_marker(payload: &str) -> Option<DesktopMarker<'_>> {
++    let encoded = payload.strip_prefix("printf '%b' '")?.split_once("'; ")?.0;
++    let chunks = encoded.as_bytes().chunks_exact(4);
++    if !chunks.remainder().is_empty() || chunks.len() != MARKER_LEN {
++        return None;
++    }
++
++    let mut bytes = [0_u8; MARKER_LEN];
++    for (output, chunk) in bytes.iter_mut().zip(chunks) {
++        if chunk[0] != b'\\' || !chunk[1..].iter().all(|digit| matches!(digit, b'0'..=b'7')) {
++            return None;
++        }
++        let value = u16::from(chunk[1] - b'0') * 64
++            + u16::from(chunk[2] - b'0') * 8
++            + u16::from(chunk[3] - b'0');
++        *output = u8::try_from(value).ok()?;
++    }
++
++    Some(DesktopMarker { encoded, bytes })
++}
++
++#[cfg(test)]
++#[path = "ssh_ready_marker_tests.rs"]
++mod tests;
+diff --git a/codex-rs/cli/src/ssh_ready_marker_tests.rs b/codex-rs/cli/src/ssh_ready_marker_tests.rs
+new file mode 100644
+index 0000000000..02763747c6
+--- /dev/null
++++ b/codex-rs/cli/src/ssh_ready_marker_tests.rs
+@@ -0,0 +1,81 @@
++use super::*;
++use pretty_assertions::assert_eq;
++
++#[test]
++fn decodes_desktop_ssh_ready_marker() {
++    assert_eq!(
++        decode_desktop_marker("printf '%b' '\\224\\035\\225\\313\\233\\322\\260\\362'; PATH=/bin"),
++        Some(DesktopMarker {
++            encoded: "\\224\\035\\225\\313\\233\\322\\260\\362",
++            bytes: [0x94, 0x1d, 0x95, 0xcb, 0x9b, 0xd2, 0xb0, 0xf2],
++        })
++    );
++}
++
++#[test]
++fn rejects_malformed_desktop_ssh_ready_marker() {
++    assert_eq!(
++        decode_desktop_marker("printf '%b' '\\224\\035'; PATH=/bin"),
++        None
++    );
++    assert_eq!(
++        decode_desktop_marker("printf '%b' '\\224\\035\\225\\318\\233\\322\\260\\362'; PATH=/bin"),
++        None
++    );
++    assert_eq!(
++        decode_desktop_marker("printf '%b' '\\400\\035\\225\\313\\233\\322\\260\\362'; PATH=/bin"),
++        None
++    );
++}
++
++#[test]
++fn preserves_boundary_marker_bytes() {
++    assert_eq!(
++        decode_desktop_marker("printf '%b' '\\000\\077\\100\\177\\200\\277\\300\\377'; PATH=/bin"),
++        Some(DesktopMarker {
++            encoded: "\\000\\077\\100\\177\\200\\277\\300\\377",
++            bytes: [0x00, 0x3f, 0x40, 0x7f, 0x80, 0xbf, 0xc0, 0xff],
++        })
++    );
++}
++
++#[test]
++fn does_not_repeat_marker_when_shell_output_matches() {
++    let marker =
++        decode_desktop_marker("printf '%b' '\\224\\035\\225\\313\\233\\322\\260\\362'; PATH=/bin")
++            .expect("payload should contain a marker");
++    let mut output = Vec::new();
++
++    write_marker_if_needed(
++        &marker,
++        ShellMarkerOutput {
++            succeeded: true,
++            bytes: &marker.bytes,
++        },
++        &mut output,
++    )
++    .expect("matching shell output should succeed");
++
++    assert_eq!(output, Vec::<u8>::new());
++}
++
++#[test]
++fn repeats_marker_when_shell_output_is_incompatible() {
++    let marker =
++        decode_desktop_marker("printf '%b' '\\224\\035\\225\\313\\233\\322\\260\\362'; PATH=/bin")
++            .expect("payload should contain a marker");
++    let incompatible_output = br"\224\x1d\225";
++    let mut output = Vec::new();
++
++    write_marker_if_needed(
++        &marker,
++        ShellMarkerOutput {
++            succeeded: true,
++            bytes: incompatible_output,
++        },
++        &mut output,
++    )
++    .expect("marker fallback should succeed");
++
++    assert_eq!(output, marker.bytes);
++}
+diff --git a/codex-rs/cli/tests/version.rs b/codex-rs/cli/tests/version.rs
+new file mode 100644
+index 0000000000..326f66bead
+--- /dev/null
++++ b/codex-rs/cli/tests/version.rs
+@@ -0,0 +1,98 @@
++use std::process::Command;
++use std::process::Stdio;
++use std::time::Duration;
++
++use codex_utils_cargo_bin::cargo_bin;
++use codex_utils_cargo_bin::copy_executable;
++use tempfile::tempdir;
++use tokio::io::AsyncBufReadExt;
++use tokio::io::AsyncWriteExt;
++use tokio::io::BufReader;
++
++#[tokio::test]
++async fn version_uses_runtime_package_manifest() -> anyhow::Result<()> {
++    let package = tempdir()?;
++    let bin_dir = package.path().join("bin");
++    std::fs::create_dir(&bin_dir)?;
++    let binary = bin_dir.join(format!("codex{}", std::env::consts::EXE_SUFFIX));
++    copy_executable(&cargo_bin("codex")?, &binary)?;
++    std::fs::write(
++        package.path().join("codex-package.json"),
++        r#"{"version":"2026.10.21-illumos.native-copy"}"#,
++    )?;
++
++    let output = Command::new(&binary).arg("--version").output()?;
++    assert!(output.status.success(), "{output:?}");
++    insta::assert_snapshot!(String::from_utf8(output.stdout)?, @"codex-cli 2026.10.21-illumos.native-copy");
++
++    std::fs::create_dir(package.path().join("home"))?;
++    let startup = Command::new(&binary)
++        .args(["app-server", "--print-startup-config"])
++        .env("CODEX_HOME", package.path().join("home"))
++        .output()?;
++    assert!(startup.status.success(), "{startup:?}");
++    let startup: serde_json::Value = serde_json::from_slice(&startup.stdout)?;
++    insta::assert_snapshot!(startup["appServerVersion"].as_str().expect("startup version"), @"2026.10.21-illumos.native-copy");
++
++    let mut server = tokio::process::Command::new(binary)
++        .args(["app-server", "--listen", "stdio://"])
++        .env("CODEX_HOME", package.path().join("home"))
++        .env_remove("CODEX_INTERNAL_ORIGINATOR_OVERRIDE")
++        .stdin(Stdio::piped())
++        .stdout(Stdio::piped())
++        .stderr(Stdio::null())
++        .kill_on_drop(true)
++        .spawn()?;
++    server
++        .stdin
++        .as_mut()
++        .expect("server stdin")
++        .write_all(
++            b"{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"version_test\",\"version\":\"1\"}}}\n",
++        )
++        .await?;
++    let mut lines = BufReader::new(server.stdout.take().expect("server stdout")).lines();
++    let response = tokio::time::timeout(Duration::from_secs(30), async {
++        while let Some(line) = lines.next_line().await? {
++            let message: serde_json::Value = serde_json::from_str(&line)?;
++            if message["id"] == 1 {
++                return Ok::<_, anyhow::Error>(message);
++            }
++        }
++        anyhow::bail!("server exited before initialize response")
++    })
++    .await??;
++    let user_agent = response["result"]["userAgent"]
++        .as_str()
++        .expect("initialize user agent");
++    insta::assert_snapshot!(user_agent.split_whitespace().next().expect("version token"), @"version_test/2026.10.21-illumos.native-copy");
++    server.start_kill()?;
++    server.wait().await?;
++    Ok(())
++}
++
++#[test]
++fn unpackaged_version_uses_build_identity() -> anyhow::Result<()> {
++    let output = Command::new(cargo_bin("codex")?)
++        .arg("--version")
++        .output()?;
++    assert!(output.status.success(), "{output:?}");
++    // Bazel stamps the final executable separately from this test binary.
++    let version = String::from_utf8(output.stdout)?;
++    let identity = version
++        .trim_end()
++        .strip_prefix("codex-cli ")
++        .expect("CLI version prefix");
++    if cfg!(any(target_os = "illumos", target_os = "solaris"))
++        && env!("CARGO_PKG_VERSION") != "0.0.0"
++    {
++        assert_eq!(identity, env!("CARGO_PKG_VERSION"));
++        return Ok(());
++    }
++    assert!(
++        identity == "dev"
++            || (identity.len() == 40 && identity.bytes().all(|byte| byte.is_ascii_hexdigit())),
++        "unexpected source build identity: {identity}",
++    );
++    Ok(())
++}
+diff --git a/codex-rs/code-mode-protocol/build.rs b/codex-rs/code-mode-protocol/build.rs
+index d8d8bbff32..dcddc7c216 100644
+--- a/codex-rs/code-mode-protocol/build.rs
++++ b/codex-rs/code-mode-protocol/build.rs
+@@ -5,7 +5,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
+     println!("cargo:rerun-if-changed=src/grpc");
+ 
+     let mut config = tonic_prost_build::Config::new();
+-    config.protoc_executable(protoc_bin_vendored::protoc_bin_path()?);
++    // protoc-bin-vendored has no illumos/AArch64 package. Prefer a native
++    // protoc supplied by the target when building the ARM64 illumos port.
++    if cfg!(all(target_os = "illumos", target_arch = "aarch64")) {
++        if let Ok(protoc) = std::env::var("PROTOC") {
++            config.protoc_executable(protoc);
++        } else {
++            config.protoc_executable(protoc_bin_vendored::protoc_bin_path()?);
++        }
++    } else {
++        config.protoc_executable(protoc_bin_vendored::protoc_bin_path()?);
++    }
+     let proto_files = glob::glob("src/grpc/*.proto")?.collect::<Result<Vec<_>, _>>()?;
+ 
+     tonic_prost_build::configure()
+diff --git a/codex-rs/code-mode-runtime/Cargo.toml b/codex-rs/code-mode-runtime/Cargo.toml
+index f1fed308ac..eaa67286f9 100644
+--- a/codex-rs/code-mode-runtime/Cargo.toml
++++ b/codex-rs/code-mode-runtime/Cargo.toml
+@@ -12,6 +12,15 @@ path = "src/lib.rs"
+ [lints]
+ workspace = true
+ 
++[features]
++# illumos port note: published rusty_v8 release archives are non-sandboxed,
++# and upstream builds its sandbox-enabled V8 archives with Bazel. Enable this
++# feature only when linking a sandbox-enabled V8 archive yourself (for example
++# via RUSTY_V8_ARCHIVE); the default Cargo build uses the published
++# non-sandboxed archives, which is what `codex-code-mode-host` remote
++# deployments built by this port link against.
++v8-sandbox = ["v8/v8_enable_sandbox"]
++
+ [dependencies]
+ base64 = { workspace = true }
+ codex-code-mode-protocol = { workspace = true }
+@@ -29,7 +38,7 @@ serde_with = { workspace = true, features = ["macros"] }
+ tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+ tokio-util = { workspace = true, features = ["codec", "compat", "rt"] }
+ tracing = { workspace = true }
+-v8 = { workspace = true, features = ["v8_enable_sandbox"] }
++v8 = { workspace = true }
+ 
+ [dev-dependencies]
+ pretty_assertions = { workspace = true }
+diff --git a/codex-rs/code-mode-runtime/src/runtime/mod.rs b/codex-rs/code-mode-runtime/src/runtime/mod.rs
+index 48332c06b3..4c774d3d24 100644
+--- a/codex-rs/code-mode-runtime/src/runtime/mod.rs
++++ b/codex-rs/code-mode-runtime/src/runtime/mod.rs
+@@ -185,7 +185,11 @@ fn run_runtime(
+     isolate_handle_tx: std_mpsc::SyncSender<v8::IsolateHandle>,
+     runtime_command_tx: std_mpsc::Sender<RuntimeCommand>,
+ ) {
+-    let isolate = &mut v8::Isolate::new(v8::CreateParams::default());
++    #[cfg(not(target_os = "illumos"))]
++    let create_params = v8::CreateParams::default();
++    #[cfg(target_os = "illumos")]
++    let create_params = v8::CreateParams::default().set_code_range_size_in_bytes(64 * 1024 * 1024);
++    let isolate = &mut v8::Isolate::new(create_params);
+     let isolate_handle = isolate.thread_safe_handle();
+     if isolate_handle_tx.send(isolate_handle).is_err() {
+         return;
+@@ -361,7 +365,11 @@ mod tests {
+         }
+     }
+ 
++    // illumos port note: only asserted when the `v8-sandbox` feature links a
++    // sandbox-enabled V8 archive; the default Cargo build uses the published
++    // non-sandboxed rusty_v8 release archives.
+     #[test]
++    #[cfg(feature = "v8-sandbox")]
+     fn linked_v8_has_sandbox_enabled() {
+         unsafe extern "C" {
+             fn v8__V8__IsSandboxEnabled() -> bool;
+diff --git a/codex-rs/code-mode-runtime/src/v8_init.rs b/codex-rs/code-mode-runtime/src/v8_init.rs
+index 769ab262dd..62e36175da 100644
+--- a/codex-rs/code-mode-runtime/src/v8_init.rs
++++ b/codex-rs/code-mode-runtime/src/v8_init.rs
+@@ -51,7 +51,17 @@ fn initialize_v8_with_mode(jit_mode: V8JitMode) -> Result<V8Initialization, Stri
+         V8JitMode::Enabled => {}
+         V8JitMode::Disabled => v8::V8::set_flags_from_string("--jitless"),
+     }
+-    let platform = v8::new_default_platform(0, false).make_shared();
++
++    #[cfg(target_os = "illumos")]
++    {
++        v8::V8::set_flags_from_string("--max-old-space-size=128");
++    }
++
++    #[cfg(target_os = "illumos")]
++    let worker_threads = 1;
++    #[cfg(not(target_os = "illumos"))]
++    let worker_threads = 0;
++    let platform = v8::new_default_platform(worker_threads, false).make_shared();
+     v8::V8::initialize_platform(platform.clone());
+     v8::V8::initialize();
+     Ok(V8Initialization {
+diff --git a/codex-rs/code-mode/src/lib.rs b/codex-rs/code-mode/src/lib.rs
+index e052384e39..9464391f86 100644
+--- a/codex-rs/code-mode/src/lib.rs
++++ b/codex-rs/code-mode/src/lib.rs
+@@ -2,8 +2,31 @@ mod disabled;
+ mod grpc_session;
+ mod tool_catalog;
+ 
++use std::process::Command;
++
++use codex_protocol::shell_environment::scrub_non_inheritable_env_vars;
++
+ pub use codex_code_mode_protocol::*;
+ pub use disabled::DisabledCodeModeSessionProvider;
+ pub use grpc_session::GrpcCallKind;
+ pub use grpc_session::GrpcCodeModeSessionProvider;
+ pub use grpc_session::GrpcSessionOpenError;
++
++/// Prepares the child environment for the local V8 host.
++pub fn configure_code_mode_host_environment(command: &mut Command) {
++    scrub_non_inheritable_env_vars(command);
++
++    #[cfg(target_os = "illumos")]
++    {
++        // V8 reserves large mmap ranges that can obstruct libc's brk heap.
++        // Route malloc through libumem's mmap backend before V8 starts.
++        const LIBUMEM: &str = "libumem.so";
++        let ld_preload_64 = match std::env::var("LD_PRELOAD_64") {
++            Ok(existing) if existing.split_whitespace().any(|entry| entry == LIBUMEM) => existing,
++            Ok(existing) if !existing.is_empty() => format!("{existing} {LIBUMEM}"),
++            _ => LIBUMEM.to_string(),
++        };
++        command.env("LD_PRELOAD_64", ld_preload_64);
++        command.env("UMEM_OPTIONS", "backend=mmap");
++    }
++}
+diff --git a/codex-rs/code-mode/src/remote_session/connection.rs b/codex-rs/code-mode/src/remote_session/connection.rs
+new file mode 100644
+index 0000000000..2b58b45067
+--- /dev/null
++++ b/codex-rs/code-mode/src/remote_session/connection.rs
+@@ -0,0 +1,643 @@
++use std::fmt;
++use std::future::Future;
++use std::io;
++use std::path::Path;
++use std::path::PathBuf;
++use std::process::Stdio;
++use std::sync::Arc;
++use std::sync::OnceLock;
++use std::sync::atomic::AtomicBool;
++use std::sync::atomic::Ordering;
++use std::time::Duration;
++
++use codex_code_mode_protocol::CodeModeOutputTruncation;
++use codex_code_mode_protocol::CodeModeSessionCellExecutionLimits;
++use codex_code_mode_protocol::CodeModeSessionDelegate;
++use codex_code_mode_protocol::CodeModeSessionOptions;
++use codex_code_mode_protocol::StartedCell;
++use codex_code_mode_protocol::TerminateRequest;
++use codex_code_mode_protocol::WaitOutcome;
++use codex_code_mode_protocol::WaitRequest;
++use codex_code_mode_protocol::host::BOUNDED_OUTPUT_CAPABILITY;
++use codex_code_mode_protocol::host::Capability;
++use codex_code_mode_protocol::host::CapabilitySet;
++use codex_code_mode_protocol::host::ClientHello;
++use codex_code_mode_protocol::host::ClientToHost;
++use codex_code_mode_protocol::host::EncodedFrame;
++use codex_code_mode_protocol::host::FramedReader;
++use codex_code_mode_protocol::host::FramedWriter;
++use codex_code_mode_protocol::host::HostToClient;
++use codex_code_mode_protocol::host::LARGE_DELEGATE_CAPACITY_CAPABILITY;
++use codex_code_mode_protocol::host::MAX_PENDING_DELEGATE_CALLS;
++use codex_code_mode_protocol::host::ProtocolVersion;
++use codex_code_mode_protocol::host::RequestId;
++use codex_code_mode_protocol::host::SESSION_RESOURCE_LIMITS_CAPABILITY;
++use codex_code_mode_protocol::host::SupportedProtocolVersions;
++use codex_code_mode_protocol::host::TOOL_CATALOG_CAPABILITY;
++use codex_code_mode_protocol::host::WireExecuteRequest;
++use codex_code_mode_protocol::host::YIELD_OBSERVATION_CAPABILITY;
++use tokio::io::AsyncBufReadExt;
++use tokio::io::BufReader;
++use tokio::process::Child;
++use tokio::process::ChildStdin;
++use tokio::process::ChildStdout;
++use tokio::process::Command;
++use tokio::sync::mpsc;
++use tokio::sync::oneshot;
++use tokio::task::JoinHandle;
++use tokio_util::sync::CancellationToken;
++use tracing::debug;
++use tracing::warn;
++
++use self::driver::ConnectionDriver;
++use self::driver::DriverCommand;
++use self::driver::DriverEvent;
++use self::driver::DriverLifecycle;
++pub(super) use self::driver::RemoteSession;
++pub(super) use self::driver::SessionCleanup;
++use self::reader::drive_reader;
++use crate::configure_code_mode_host_environment;
++
++mod driver;
++mod reader;
++
++// Accommodate a completion burst and concurrent control messages from a full host.
++const IPC_CHANNEL_CAPACITY: usize = MAX_PENDING_DELEGATE_CALLS * 2;
++const LOCAL_HOST_STARTUP_TIMEOUT: Duration = Duration::from_secs(30);
++// TODO(anp) make this timeout configurable if 60 seconds is insufficient.
++const DEFAULT_HOST_WAIT_TRANSPORT_TIMEOUT: Duration = Duration::from_secs(60);
++// Host spawn errors become model-visible tool output. Bound configured paths
++// while preserving the executable-bearing suffix needed to diagnose failures.
++const MAX_DISPLAYED_HOST_PROGRAM_BYTES: usize = 512;
++const TRUNCATED_HOST_PROGRAM_PREFIX: &str = "...";
++
++pub(super) enum ConnectionError {
++    Spawn {
++        host_program: PathBuf,
++        error: io::Error,
++    },
++    Other(String),
++}
++
++impl fmt::Display for ConnectionError {
++    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
++        match self {
++            Self::Spawn {
++                host_program,
++                error,
++            } => {
++                let host_program = host_program.to_string_lossy();
++                if host_program.len() <= MAX_DISPLAYED_HOST_PROGRAM_BYTES {
++                    return write!(
++                        formatter,
++                        "failed to spawn code-mode host {host_program}: {error}"
++                    );
++                }
++
++                let mut suffix_start = host_program.len()
++                    - (MAX_DISPLAYED_HOST_PROGRAM_BYTES - TRUNCATED_HOST_PROGRAM_PREFIX.len());
++                while !host_program.is_char_boundary(suffix_start) {
++                    suffix_start += 1;
++                }
++
++                write!(
++                    formatter,
++                    "failed to spawn code-mode host {TRUNCATED_HOST_PROGRAM_PREFIX}{}: {error}",
++                    &host_program[suffix_start..]
++                )
++            }
++            Self::Other(message) => formatter.write_str(message),
++        }
++    }
++}
++
++pub(super) struct Connection {
++    command_tx: mpsc::Sender<DriverCommand>,
++    execute_claim_tx: mpsc::UnboundedSender<RequestId>,
++    alive: Arc<AtomicBool>,
++    failure: Arc<std::sync::Mutex<Option<String>>>,
++    cancellation: CancellationToken,
++    capabilities: CapabilitySet,
++}
++
++struct CallerCancellation {
++    token: CancellationToken,
++    armed: bool,
++}
++
++struct ConnectionSupervisor {
++    child: Child,
++    event_tx: mpsc::Sender<DriverEvent>,
++    cancellation: CancellationToken,
++    alive: Arc<AtomicBool>,
++    failure: Arc<std::sync::Mutex<Option<String>>>,
++    driver_task: JoinHandle<()>,
++    reader_task: JoinHandle<Result<(), String>>,
++    writer_task: JoinHandle<Result<(), String>>,
++}
++
++impl CallerCancellation {
++    fn new() -> Self {
++        Self {
++            token: CancellationToken::new(),
++            armed: true,
++        }
++    }
++
++    fn token(&self) -> CancellationToken {
++        self.token.clone()
++    }
++
++    fn disarm(mut self) {
++        self.armed = false;
++    }
++}
++
++impl Drop for CallerCancellation {
++    fn drop(&mut self) {
++        if self.armed {
++            self.token.cancel();
++        }
++    }
++}
++
++impl Connection {
++    pub(super) async fn spawn(host_program: &Path) -> Result<Self, ConnectionError> {
++        let mut command = Command::new(host_program);
++        #[cfg(unix)]
++        command.process_group(0);
++        #[cfg(windows)]
++        command.creation_flags(/*flags*/ 0x0800_0000); // CREATE_NO_WINDOW
++        command
++            .stdin(Stdio::piped())
++            .stdout(Stdio::piped())
++            .stderr(Stdio::piped())
++            .kill_on_drop(true);
++        configure_code_mode_host_environment(command.as_std_mut());
++
++        let mut child = command.spawn().map_err(|error| ConnectionError::Spawn {
++            host_program: host_program.to_path_buf(),
++            error,
++        })?;
++
++        if let Some(stderr) = child.stderr.take() {
++            tokio::spawn(async move {
++                let mut lines = BufReader::new(stderr).lines();
++                loop {
++                    match lines.next_line().await {
++                        Ok(Some(line)) => debug!("code-mode host stderr: {line}"),
++                        Ok(None) => break,
++                        Err(err) => {
++                            warn!("failed to read code-mode host stderr: {err}");
++                            break;
++                        }
++                    }
++                }
++            });
++        }
++
++        let stdin = child
++            .stdin
++            .take()
++            .ok_or_else(|| ConnectionError::Other("spawned code-mode host has no stdin".into()))?;
++        let stdout = child
++            .stdout
++            .take()
++            .ok_or_else(|| ConnectionError::Other("spawned code-mode host has no stdout".into()))?;
++
++        Self::establish(FramedReader::new(stdout), FramedWriter::new(stdin), child).await
++    }
++
++    async fn establish(
++        mut reader: FramedReader<ChildStdout>,
++        mut writer: FramedWriter<ChildStdin>,
++        mut child: Child,
++    ) -> Result<Self, ConnectionError> {
++        let handshake = async {
++            let session_limits_capability = Capability::new(SESSION_RESOURCE_LIMITS_CAPABILITY)
++                .map_err(|error| error.to_string())?;
++            let yield_capability =
++                Capability::new(YIELD_OBSERVATION_CAPABILITY).map_err(|error| error.to_string())?;
++            let output_capability =
++                Capability::new(BOUNDED_OUTPUT_CAPABILITY).map_err(|error| error.to_string())?;
++            let delegate_capacity = Capability::new(LARGE_DELEGATE_CAPACITY_CAPABILITY)
++                .map_err(|error| error.to_string())?;
++            let catalog_capability =
++                Capability::new(TOOL_CATALOG_CAPABILITY).map_err(|error| error.to_string())?;
++            let optional_capabilities = CapabilitySet::try_new([
++                session_limits_capability,
++                yield_capability,
++                output_capability,
++                delegate_capacity,
++                catalog_capability,
++            ])
++            .map_err(|error| error.to_string())?;
++            let hello = ClientHello::new(
++                SupportedProtocolVersions::try_new([ProtocolVersion::V1])
++                    .map_err(|err| err.to_string())?,
++                CapabilitySet::empty(),
++                optional_capabilities,
++            )
++            .map_err(|err| err.to_string())?;
++            writer
++                .write(&ClientToHost::ClientHello(hello))
++                .await
++                .map_err(|err| format!("failed to write code-mode host hello: {err}"))?;
++            match reader
++                .read()
++                .await
++                .map_err(|err| format!("failed to read code-mode host hello: {err}"))?
++            {
++                Some(HostToClient::HostHello(hello))
++                    if hello.selected_version() == ProtocolVersion::V1 =>
++                {
++                    Ok(hello.capabilities().clone())
++                }
++                Some(HostToClient::HandshakeRejected { reason }) => {
++                    Err(format!("code-mode host rejected the handshake: {reason:?}"))
++                }
++                Some(message) => Err(format!(
++                    "code-mode host returned an invalid handshake response: {message:?}"
++                )),
++                None => Err("code-mode host exited during handshake".to_string()),
++            }
++        };
++        let handshake_result =
++            match tokio::time::timeout(LOCAL_HOST_STARTUP_TIMEOUT, handshake).await {
++                Ok(result) => result,
++                Err(_) => {
++                    kill_and_reap(&mut child).await;
++                    return Err(ConnectionError::Other(
++                        "timed out negotiating with the code-mode host".into(),
++                    ));
++                }
++            };
++        let capabilities = match handshake_result {
++            Ok(negotiated) => negotiated,
++            Err(err) => {
++                kill_and_reap(&mut child).await;
++                return Err(ConnectionError::Other(err));
++            }
++        };
++        let (command_tx, command_rx) = mpsc::channel(IPC_CHANNEL_CAPACITY);
++        let (event_tx, event_rx) = mpsc::channel(IPC_CHANNEL_CAPACITY);
++        let (outgoing_tx, outgoing_rx) = mpsc::channel::<EncodedFrame>(IPC_CHANNEL_CAPACITY);
++        let cancellation = CancellationToken::new();
++        let alive = Arc::new(AtomicBool::new(true));
++        let failure = Arc::new(std::sync::Mutex::new(None));
++
++        let writer_cancellation = cancellation.clone();
++        let writer_task =
++            tokio::spawn(
++                async move { drive_writer(writer, outgoing_rx, writer_cancellation).await },
++            );
++
++        let reader_events = event_tx.clone();
++        let reader_cancellation = cancellation.clone();
++        let reader_task =
++            tokio::spawn(
++                async move { drive_reader(reader, reader_events, reader_cancellation).await },
++            );
++
++        let (driver, execute_claim_tx) = ConnectionDriver::new(
++            command_rx,
++            event_rx,
++            event_tx.clone(),
++            outgoing_tx,
++            DriverLifecycle {
++                alive: Arc::clone(&alive),
++                failure: Arc::clone(&failure),
++                cancellation: cancellation.clone(),
++            },
++        );
++        let driver_task = tokio::spawn(driver.run());
++        tokio::spawn(
++            ConnectionSupervisor {
++                child,
++                event_tx,
++                cancellation: cancellation.clone(),
++                alive: Arc::clone(&alive),
++                failure: Arc::clone(&failure),
++                driver_task,
++                reader_task,
++                writer_task,
++            }
++            .run(),
++        );
++
++        Ok(Self {
++            command_tx,
++            execute_claim_tx,
++            alive,
++            failure,
++            cancellation,
++            capabilities,
++        })
++    }
++
++    pub(super) fn is_alive(&self) -> bool {
++        if self.command_tx.is_closed() {
++            mark_connection_dead(
++                &self.alive,
++                &self.failure,
++                "code-mode connection driver closed".to_string(),
++            );
++        }
++        self.alive.load(Ordering::Acquire)
++    }
++
++    pub(super) fn supports(&self, capability: &str) -> bool {
++        self.capabilities
++            .iter()
++            .any(|value| value.as_str() == capability)
++    }
++
++    pub(super) async fn open_session(
++        &self,
++        session: RemoteSession,
++        mut options: CodeModeSessionOptions,
++        pinned: &OnceLock<CodeModeOutputTruncation>,
++    ) -> Result<SessionCleanup, String> {
++        if options.cell_execution_limits != CodeModeSessionCellExecutionLimits::default()
++            && !self.supports(SESSION_RESOURCE_LIMITS_CAPABILITY)
++        {
++            return Err(format!(
++                "code-mode host does not support session resource limits: missing `{SESSION_RESOURCE_LIMITS_CAPABILITY}` capability"
++            ));
++        }
++        let pinned_mode = pinned.get().copied();
++        let output_truncation = if self.supports(BOUNDED_OUTPUT_CAPABILITY) {
++            pinned_mode.unwrap_or(options.output_truncation)
++        } else if pinned_mode == Some(CodeModeOutputTruncation::Server) {
++            return Err(
++                "code-mode host cannot preserve server output truncation after reconnect".into(),
++            );
++        } else {
++            CodeModeOutputTruncation::Client
++        };
++        options.output_truncation = output_truncation;
++        let cleanup = SessionCleanup::new();
++        let cancellation = CallerCancellation::new();
++        let (response_tx, response_rx) = oneshot::channel();
++        self.send(DriverCommand::OpenSession {
++            session,
++            options,
++            cleanup: cleanup.clone(),
++            caller_cancellation: cancellation.token(),
++            response_tx,
++        })
++        .await?;
++        let result = self.receive(response_rx).await;
++        cancellation.disarm();
++        result?;
++        pinned.get_or_init(|| output_truncation);
++        Ok(cleanup)
++    }
++
++    pub(super) async fn execute(
++        &self,
++        session: RemoteSession,
++        request: WireExecuteRequest,
++        delegate: Arc<dyn CodeModeSessionDelegate>,
++        yield_signal: Option<CancellationToken>,
++    ) -> Result<StartedCell, String> {
++        let yield_signal = self.supported_yield_signal(yield_signal);
++        let cancellation = CallerCancellation::new();
++        let (response_tx, response_rx) = oneshot::channel();
++        self.send(DriverCommand::Execute {
++            session,
++            request,
++            delegate,
++            caller_cancellation: cancellation.token(),
++            yield_signal,
++            response_tx,
++        })
++        .await?;
++        let delivered = match self.receive(response_rx).await {
++            Ok(delivered) => delivered,
++            Err(err) => {
++                cancellation.disarm();
++                return Err(err);
++            }
++        };
++        self.execute_claim_tx
++            .send(delivered.request_id)
++            .map_err(|_| self.failure_message())?;
++        cancellation.disarm();
++        Ok(delivered.started)
++    }
++
++    pub(super) async fn wait(
++        &self,
++        session: RemoteSession,
++        request: WaitRequest,
++        yield_signal: Option<CancellationToken>,
++    ) -> Result<WaitOutcome, String> {
++        let yield_signal = self.supported_yield_signal(yield_signal);
++        // Account for the runtime's one-second yield grace separately from transport.
++        let runtime_timeout =
++            Duration::from_millis(request.yield_time_ms).saturating_add(Duration::from_secs(1));
++        let cancellation = CallerCancellation::new();
++        let (response_tx, response_rx) = oneshot::channel();
++        let result = self
++            .with_transport_deadline(runtime_timeout, "wait", async {
++                self.send(DriverCommand::Wait {
++                    session,
++                    request,
++                    caller_cancellation: cancellation.token(),
++                    yield_signal,
++                    response_tx,
++                })
++                .await?;
++                self.receive(response_rx).await
++            })
++            .await;
++        cancellation.disarm();
++        result
++    }
++
++    fn supported_yield_signal(
++        &self,
++        signal: Option<CancellationToken>,
++    ) -> Option<CancellationToken> {
++        self.supports(YIELD_OBSERVATION_CAPABILITY)
++            .then_some(signal)
++            .flatten()
++    }
++
++    pub(super) async fn terminate(
++        &self,
++        session: RemoteSession,
++        request: TerminateRequest,
++    ) -> Result<WaitOutcome, String> {
++        let (response_tx, response_rx) = oneshot::channel();
++        self.with_transport_deadline(Duration::ZERO, "terminate", async {
++            self.send(DriverCommand::Terminate {
++                session,
++                request,
++                response_tx,
++            })
++            .await?;
++            self.receive(response_rx).await
++        })
++        .await
++    }
++
++    pub(super) async fn shutdown_session(&self, session: RemoteSession) -> Result<(), String> {
++        let (response_tx, response_rx) = oneshot::channel();
++        self.send(DriverCommand::ShutdownSession {
++            session,
++            response_tx,
++        })
++        .await?;
++        self.receive(response_rx).await
++    }
++
++    async fn with_transport_deadline<T>(
++        &self,
++        runtime_timeout: Duration,
++        request_type: &str,
++        request: impl Future<Output = Result<T, String>>,
++    ) -> Result<T, String> {
++        let deadline = runtime_timeout.saturating_add(DEFAULT_HOST_WAIT_TRANSPORT_TIMEOUT);
++        match tokio::time::timeout(deadline, request).await {
++            Ok(result) => result,
++            Err(_) => {
++                warn!(request_type, "code-mode host request exceeded its deadline");
++                let reason =
++                    format!("code-mode host timed out waiting for {request_type} response");
++                mark_connection_dead(&self.alive, &self.failure, reason.clone());
++                self.cancellation.cancel();
++                Err(reason)
++            }
++        }
++    }
++
++    async fn send(&self, command: DriverCommand) -> Result<(), String> {
++        if !self.is_alive() {
++            return Err(self.failure_message());
++        }
++        self.command_tx
++            .send(command)
++            .await
++            .map_err(|_| self.failure_message())
++    }
++
++    async fn receive<T>(
++        &self,
++        response_rx: oneshot::Receiver<Result<T, String>>,
++    ) -> Result<T, String> {
++        response_rx.await.map_err(|_| self.failure_message())?
++    }
++
++    fn failure_message(&self) -> String {
++        self.failure
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++            .clone()
++            .unwrap_or_else(|| "code-mode host connection closed".to_string())
++    }
++}
++
++async fn drive_writer(
++    mut writer: FramedWriter<ChildStdin>,
++    mut outgoing: mpsc::Receiver<EncodedFrame>,
++    cancellation: CancellationToken,
++) -> Result<(), String> {
++    loop {
++        tokio::select! {
++            _ = cancellation.cancelled() => return Ok(()),
++            frame = outgoing.recv() => {
++                let Some(frame) = frame else {
++                    return Err("code-mode host outgoing stream closed".to_string());
++                };
++                tokio::select! {
++                    _ = cancellation.cancelled() => return Ok(()),
++                    result = writer.write_frame(&frame) => {
++                        result.map_err(|error| {
++                            format!("failed to write code-mode host message: {error}")
++                        })?;
++                    }
++                }
++            }
++        }
++    }
++}
++
++impl Drop for Connection {
++    fn drop(&mut self) {
++        mark_connection_dead(
++            &self.alive,
++            &self.failure,
++            "code-mode host connection closed".to_string(),
++        );
++        self.cancellation.cancel();
++    }
++}
++
++impl ConnectionSupervisor {
++    async fn run(mut self) {
++        let mut child_exited = false;
++        let reason = tokio::select! {
++            biased;
++            _ = self.cancellation.cancelled() => failure_message(&self.failure),
++            result = &mut self.driver_task => match result {
++                Ok(()) => "code-mode connection driver exited unexpectedly".to_string(),
++                Err(err) => format!("code-mode connection driver task failed: {err}"),
++            },
++            result = &mut self.reader_task => task_failure("reader", result),
++            result = &mut self.writer_task => task_failure("writer", result),
++            result = self.child.wait() => {
++                child_exited = true;
++                match result {
++                    Ok(status) => format!("code-mode host exited with status {status}"),
++                    Err(error) => format!("failed waiting for code-mode host: {error}"),
++                }
++            }
++        };
++        mark_connection_dead(&self.alive, &self.failure, reason.clone());
++        let _ = self.event_tx.try_send(DriverEvent::Failed(reason));
++        self.cancellation.cancel();
++        if !child_exited {
++            kill_and_reap(&mut self.child).await;
++        }
++    }
++}
++
++fn task_failure(
++    task_name: &str,
++    result: Result<Result<(), String>, tokio::task::JoinError>,
++) -> String {
++    match result {
++        Ok(Ok(())) => format!("code-mode connection {task_name} exited unexpectedly"),
++        Ok(Err(err)) => err,
++        Err(err) => format!("code-mode connection {task_name} task failed: {err}"),
++    }
++}
++
++fn mark_connection_dead(
++    alive: &AtomicBool,
++    failure: &std::sync::Mutex<Option<String>>,
++    reason: String,
++) {
++    alive.store(false, Ordering::Release);
++    let mut failure = failure
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner);
++    if failure.is_none() {
++        *failure = Some(reason);
++    }
++}
++
++fn failure_message(failure: &std::sync::Mutex<Option<String>>) -> String {
++    failure
++        .lock()
++        .unwrap_or_else(std::sync::PoisonError::into_inner)
++        .clone()
++        .unwrap_or_else(|| "code-mode host connection closed".to_string())
++}
++
++async fn kill_and_reap(child: &mut Child) {
++    let _ = child.start_kill();
++    let _ = child.wait().await;
++}
+diff --git a/codex-rs/config/src/host_name.rs b/codex-rs/config/src/host_name.rs
+index 7f92bfcd53..f100c4c49d 100644
+--- a/codex-rs/config/src/host_name.rs
++++ b/codex-rs/config/src/host_name.rs
+@@ -8,6 +8,11 @@ use winapi_util::sysinfo::ComputerNameKind;
+ #[cfg(windows)]
+ use winapi_util::sysinfo::get_computer_name;
+ 
++#[cfg(any(target_os = "illumos", target_os = "solaris"))]
++const AI_CANONNAME: i32 = 0x0010;
++#[cfg(all(unix, not(any(target_os = "illumos", target_os = "solaris"))))]
++const AI_CANONNAME: i32 = libc::AI_CANONNAME;
++
+ static HOST_NAME: LazyLock<Option<String>> = LazyLock::new(compute_host_name);
+ static OS_HOST_NAME: LazyLock<Option<String>> = LazyLock::new(|| {
+     let kernel_hostname = gethostname::gethostname();
+@@ -49,7 +54,7 @@ fn normalize_host_name(hostname: &str) -> Option<String> {
+ #[cfg(unix)]
+ fn local_fqdn_for_hostname(hostname: &str) -> Option<String> {
+     let hints = AddrInfoHints {
+-        flags: libc::AI_CANONNAME,
++        flags: AI_CANONNAME,
+         ..AddrInfoHints::default()
+     };
+ 
+diff --git a/codex-rs/core/src/code_mode_host.rs b/codex-rs/core/src/code_mode_host.rs
+index 13ebf1dbb1..51de8bbf88 100644
+--- a/codex-rs/core/src/code_mode_host.rs
++++ b/codex-rs/core/src/code_mode_host.rs
+@@ -28,7 +28,7 @@ use codex_code_mode::CodeModeSessionProviderFuture;
+ use codex_code_mode::CodeModeSessionResultFuture;
+ use codex_code_mode::GrpcCallKind;
+ use codex_code_mode::GrpcCodeModeSessionProvider;
+-use codex_protocol::shell_environment::scrub_non_inheritable_env_vars;
++use codex_code_mode::configure_code_mode_host_environment;
+ use codex_utils_process::background_command;
+ use http_body_util::BodyExt;
+ use hyper_util::rt::TokioIo;
+@@ -338,7 +338,7 @@ impl HostConnection {
+             .stdout(Stdio::piped())
+             .stderr(Stdio::piped())
+             .kill_on_drop(/*kill_on_drop*/ true);
+-        scrub_non_inheritable_env_vars(command.as_std_mut());
++        configure_code_mode_host_environment(command.as_std_mut());
+         let mut child = command.spawn()?;
+         let stdin = child
+             .stdin
+diff --git a/codex-rs/exec-server/src/shell_snapshot_process.rs b/codex-rs/exec-server/src/shell_snapshot_process.rs
+index 095444fa2c..830641b642 100644
+--- a/codex-rs/exec-server/src/shell_snapshot_process.rs
++++ b/codex-rs/exec-server/src/shell_snapshot_process.rs
+@@ -51,7 +51,7 @@ impl SnapshotCapture {
+                 if unsafe {
+                     libc::waitid(
+                         libc::P_PID,
+-                        pid,
++                        pid as libc::id_t,
+                         info.as_mut_ptr(),
+                         libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+                     )
+diff --git a/codex-rs/login/Cargo.toml b/codex-rs/login/Cargo.toml
+index 03ee83418d..f10095ffa9 100644
+--- a/codex-rs/login/Cargo.toml
++++ b/codex-rs/login/Cargo.toml
+@@ -13,6 +13,7 @@ anyhow = { workspace = true }
+ base64 = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+ codex-agent-identity = { workspace = true }
++codex-build-info = { workspace = true }
+ codex-http-client = { workspace = true }
+ codex-config = { workspace = true }
+ codex-keyring-store = { workspace = true }
+@@ -45,6 +46,8 @@ tokio = { workspace = true, features = [
+ tracing = { workspace = true }
+ url = { workspace = true }
+ urlencoding = { workspace = true }
++
++[target.'cfg(not(any(target_os = "illumos", target_os = "solaris")))'.dependencies]
+ webbrowser = { workspace = true }
+ 
+ [target.'cfg(windows)'.dependencies]
+diff --git a/codex-rs/login/src/auth/default_client.rs b/codex-rs/login/src/auth/default_client.rs
+index 9d8af7f09a..284223f1ab 100644
+--- a/codex-rs/login/src/auth/default_client.rs
++++ b/codex-rs/login/src/auth/default_client.rs
+@@ -153,7 +153,7 @@ pub fn get_codex_user_agent() -> String {
+     // OS discovery can spawn subprocesses on Linux. Reuse it across requests,
+     // while continuing to read the mutable originator and suffix below.
+     static OS_INFO: LazyLock<os_info::Info> = LazyLock::new(os_info::get);
+-    let build_version = env!("CARGO_PKG_VERSION");
++    let build_version = codex_build_info::BuildInfo::get();
+     let os_info = &*OS_INFO;
+     let originator = originator();
+     let prefix = format!(
+diff --git a/codex-rs/login/src/auth/default_client_tests.rs b/codex-rs/login/src/auth/default_client_tests.rs
+index 5adbe75fed..9f2682268f 100644
+--- a/codex-rs/login/src/auth/default_client_tests.rs
++++ b/codex-rs/login/src/auth/default_client_tests.rs
+@@ -349,8 +349,9 @@ fn test_macos() {
+     use regex_lite::Regex;
+     let user_agent = get_codex_user_agent();
+     let originator = regex_lite::escape(originator().value.as_str());
++    let version = regex_lite::escape(&codex_build_info::BuildInfo::get().to_string());
+     let re = Regex::new(&format!(
+-        r"^{originator}/\d+\.\d+\.\d+ \(Mac OS \d+\.\d+\.\d+; (x86_64|arm64)\) (\S+)$"
++        r"^{originator}/{version} \(Mac OS \d+\.\d+\.\d+; (x86_64|arm64)\) (\S+)$"
+     ))
+     .unwrap();
+     assert!(re.is_match(&user_agent));
+diff --git a/codex-rs/login/src/oauth_session_login.rs b/codex-rs/login/src/oauth_session_login.rs
+index 8bc302a6a8..bc009c1eb4 100644
+--- a/codex-rs/login/src/oauth_session_login.rs
++++ b/codex-rs/login/src/oauth_session_login.rs
+@@ -616,6 +616,7 @@ impl Drop for LoginStatusGuard<'_> {
+ // The legacy CLI/TUI flow hands browser authorization directly to the user.
+ pub(super) fn open_browser(url: &Url) {
+     eprintln!("Authorize the model provider by opening this URL:\n{url}\n");
++    #[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
+     if webbrowser::open(url.as_str()).is_err() {
+         eprintln!("Browser launch failed; open the URL above manually.");
+     }
+diff --git a/codex-rs/login/src/server.rs b/codex-rs/login/src/server.rs
+index 98295d8cf8..7deac966a0 100644
+--- a/codex-rs/login/src/server.rs
++++ b/codex-rs/login/src/server.rs
+@@ -205,6 +205,7 @@ pub fn run_login_server(opts: ServerOptions) -> io::Result<LoginServer> {
+         opts.workspace_login.as_ref(),
+     )?;
+ 
++    #[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
+     if opts.open_browser {
+         let _ = webbrowser::open(&auth_url);
+     }
+diff --git a/codex-rs/mxc-sandbox/Cargo.toml b/codex-rs/mxc-sandbox/Cargo.toml
+index 40515af6b9..239f1f9fd1 100644
+--- a/codex-rs/mxc-sandbox/Cargo.toml
++++ b/codex-rs/mxc-sandbox/Cargo.toml
+@@ -21,12 +21,12 @@ codex-protocol = { workspace = true }
+ codex-utils-absolute-path = { workspace = true }
+ codex-utils-path-uri = { workspace = true }
+ codex-windows-sandbox = { workspace = true }
+-mxc-sdk = { workspace = true }
+ serde = { workspace = true, features = ["derive"] }
+ serde_json = { workspace = true }
+ thiserror = { workspace = true }
+ 
+ [target.'cfg(windows)'.dependencies]
++mxc-sdk = { workspace = true }
+ # 1.2.4 imports OneCore_apiset, which the GNU Windows toolchain does not ship.
+ tracelogging = "=1.2.3"
+ windows-sys = { workspace = true, features = [
+@@ -40,5 +40,6 @@ windows-sys = { workspace = true, features = [
+ ] }
+ 
+ [dev-dependencies]
++mxc-sdk = { workspace = true }
+ pretty_assertions = { workspace = true }
+ tempfile = { workspace = true }
+diff --git a/codex-rs/process-hardening/src/lib.rs b/codex-rs/process-hardening/src/lib.rs
+index f500e15d41..5e4f797377 100644
+--- a/codex-rs/process-hardening/src/lib.rs
++++ b/codex-rs/process-hardening/src/lib.rs
+@@ -16,9 +16,13 @@ pub fn pre_main_hardening() {
+     #[cfg(target_os = "macos")]
+     pre_main_hardening_macos();
+ 
+-    // On FreeBSD and OpenBSD, apply similar hardening to Linux/macOS:
+-    #[cfg(any(target_os = "freebsd", target_os = "openbsd"))]
+-    pre_main_hardening_bsd();
++    #[cfg(any(
++        target_os = "freebsd",
++        target_os = "illumos",
++        target_os = "openbsd",
++        target_os = "solaris"
++    ))]
++    pre_main_hardening_unix();
+ 
+     #[cfg(windows)]
+     pre_main_hardening_windows();
+@@ -30,14 +34,7 @@ const PRCTL_FAILED_EXIT_CODE: i32 = 5;
+ #[cfg(target_os = "macos")]
+ const PTRACE_DENY_ATTACH_FAILED_EXIT_CODE: i32 = 6;
+ 
+-#[cfg(any(
+-    target_os = "linux",
+-    target_os = "android",
+-    target_os = "macos",
+-    target_os = "freebsd",
+-    target_os = "netbsd",
+-    target_os = "openbsd"
+-))]
++#[cfg(unix)]
+ const SET_RLIMIT_CORE_FAILED_EXIT_CODE: i32 = 7;
+ 
+ #[cfg(any(target_os = "linux", target_os = "android"))]
+@@ -71,9 +68,15 @@ pub fn disable_process_dumping() -> std::io::Result<()> {
+     }
+ }
+ 
+-#[cfg(any(target_os = "freebsd", target_os = "openbsd"))]
+-pub(crate) fn pre_main_hardening_bsd() {
+-    // FreeBSD/OpenBSD: set RLIMIT_CORE to 0 and clear LD_* env vars
++#[cfg(any(
++    target_os = "freebsd",
++    target_os = "illumos",
++    target_os = "openbsd",
++    target_os = "solaris"
++))]
++pub(crate) fn pre_main_hardening_unix() {
++    // These Unix targets support the portable hardening steps but not the
++    // platform-specific ptrace controls used above.
+     set_core_file_size_limit_to_zero();
+ 
+     remove_env_vars_with_prefix(b"LD_");
+diff --git a/codex-rs/rmcp-client/Cargo.toml b/codex-rs/rmcp-client/Cargo.toml
+index e349c8a1cf..144b59634e 100644
+--- a/codex-rs/rmcp-client/Cargo.toml
++++ b/codex-rs/rmcp-client/Cargo.toml
+@@ -68,7 +68,6 @@ tokio-util = { workspace = true, features = ["rt"] }
+ tracing = { workspace = true, features = ["log"] }
+ url = { workspace = true }
+ urlencoding = { workspace = true }
+-webbrowser = { workspace = true }
+ which = { workspace = true }
+ 
+ [dev-dependencies]
+@@ -107,6 +106,9 @@ windows-sys = { workspace = true, features = [
+ [target.'cfg(any(target_os = "freebsd", target_os = "openbsd"))'.dependencies]
+ keyring = { workspace = true, features = ["sync-secret-service"] }
+ 
++[target.'cfg(not(any(target_os = "illumos", target_os = "solaris")))'.dependencies]
++webbrowser = { workspace = true }
++
+ # These tests are compiled through `#[path]` inside the inline `oauth::tests` module. Cargo-shear
+ # cannot resolve those nested module paths and otherwise reports the linked files as unlinked.
+ [package.metadata.cargo-shear]
+diff --git a/codex-rs/rmcp-client/src/perform_oauth_login.rs b/codex-rs/rmcp-client/src/perform_oauth_login.rs
+index 5cff528666..bf9e9617d4 100644
+--- a/codex-rs/rmcp-client/src/perform_oauth_login.rs
++++ b/codex-rs/rmcp-client/src/perform_oauth_login.rs
+@@ -164,6 +164,29 @@ pub async fn perform_oauth_login_silent(
+     http_client: Arc<dyn HttpClient>,
+     redirect_mode: StreamableHttpRedirectMode,
+ ) -> Result<()> {
++    #[cfg(any(target_os = "illumos", target_os = "solaris"))]
++    {
++        let _ = (
++            server_name,
++            server_url,
++            store_mode,
++            keyring_backend_kind,
++            http_headers,
++            env_http_headers,
++            scopes,
++            oauth_config,
++            client_registration,
++            oauth_resource,
++            callback_port,
++            callback_url,
++            global_callback_url,
++            http_client,
++            redirect_mode,
++        );
++        bail!("silent MCP OAuth login is unsupported on illumos and Solaris");
++    }
++
++    #[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
+     perform_oauth_login_with_browser_output(
+         server_name,
+         server_url,
+@@ -800,6 +823,7 @@ impl OauthLoginFlow {
+                 );
+             }
+ 
++            #[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
+             if webbrowser::open(auth_url).is_err() {
+                 if !emit_browser_url {
+                     eprintln!(
+diff --git a/codex-rs/tui/Cargo.toml b/codex-rs/tui/Cargo.toml
+index b31c757135..1738ec4525 100644
+--- a/codex-rs/tui/Cargo.toml
++++ b/codex-rs/tui/Cargo.toml
+@@ -30,6 +30,7 @@ cap-fs-ext = "3.4.6"
+ cap-std = "3.4.6"
+ chrono = { workspace = true, features = ["serde"] }
+ clap = { workspace = true, features = ["derive"] }
++clap_complete = { workspace = true }
+ codex-ansi-escape = { workspace = true }
+ codex-api = { workspace = true }
+ codex-prompts = { workspace = true }
+@@ -45,6 +46,7 @@ codex-context-fragments = { workspace = true }
+ codex-connectors = { workspace = true }
+ codex-core-plugins = { workspace = true }
+ codex-history = { workspace = true }
++codex-exec = { workspace = true }
+ codex-exec-server = { workspace = true }
+ codex-features = { workspace = true }
+ codex-feedback = { workspace = true }
+@@ -136,8 +138,6 @@ toml_edit = { workspace = true }
+ tracing = { workspace = true, features = ["log"] }
+ tracing-appender = { workspace = true }
+ tracing-subscriber = { workspace = true, features = ["env-filter"] }
+-syntect = { version = "5", default-features = false, features = ["parsing", "plist-load", "regex-onig"] }
+-two-face = { version = "0.5", default-features = false, features = ["syntect-onig"] }
+ unicode-bidi = { workspace = true }
+ unicode-linebreak = { workspace = true }
+ unicode-segmentation = { workspace = true }
+@@ -145,7 +145,6 @@ unicode-width = { workspace = true }
+ vtparse = { workspace = true }
+ url = { workspace = true }
+ urlencoding = { workspace = true }
+-webbrowser = { workspace = true }
+ uuid = { workspace = true }
+ 
+ codex-windows-sandbox = { workspace = true }
+@@ -186,9 +185,18 @@ windows-sys = { workspace = true, features = [
+ ] }
+ winsplit = "0.1"
+ 
+-# Clipboard support via `arboard` is not available on Android/Termux.
+-# Only include it for non-Android targets so the crate builds on Android.
+-[target.'cfg(not(target_os = "android"))'.dependencies]
++[target.'cfg(not(any(target_os = "illumos", target_os = "solaris")))'.dependencies]
++syntect = { version = "5", default-features = false, features = ["parsing", "plist-load", "regex-onig"] }
++two-face = { version = "0.5", default-features = false, features = ["syntect-onig"] }
++webbrowser = { workspace = true }
++
++# The Oniguruma C backend does not cross-compile for illumos/Solaris.
++[target.'cfg(any(target_os = "illumos", target_os = "solaris"))'.dependencies]
++syntect = { version = "5", default-features = false, features = ["default-fancy"] }
++two-face = { version = "0.5", default-features = false, features = ["syntect-default-fancy"] }
++
++# Clipboard support via `arboard` is unavailable on Android/Termux and illumos/Solaris.
++[target.'cfg(not(any(target_os = "android", target_os = "illumos", target_os = "solaris")))'.dependencies]
+ arboard = { workspace = true }
+ 
+ 
+diff --git a/codex-rs/tui/src/app/history_ui.rs b/codex-rs/tui/src/app/history_ui.rs
+index 725751dc51..9ea8a74fe9 100644
+--- a/codex-rs/tui/src/app/history_ui.rs
++++ b/codex-rs/tui/src/app/history_ui.rs
+@@ -144,7 +144,7 @@ impl App {
+                 .send(AppEvent::OpenThreadLink { thread_id });
+             return;
+         }
+-        if let Err(err) = webbrowser::open(&url) {
++        if let Err(err) = open_url(&url) {
+             self.chat_widget
+                 .add_error_message(format!("Failed to open browser for {url}: {err}"));
+         }
+@@ -289,6 +289,16 @@ impl App {
+     }
+ }
+ 
++#[cfg(any(target_os = "illumos", target_os = "solaris"))]
++fn open_url(_url: &str) -> Result<(), String> {
++    Err("browser launching is unsupported on illumos and Solaris".to_string())
++}
++
++#[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
++fn open_url(url: &str) -> Result<(), String> {
++    webbrowser::open(url).map_err(|err| err.to_string())
++}
++
+ fn desktop_thread_open_error_message(err: &str) -> String {
+     format!(
+         "Failed to open this session in the Desktop app: {err}. Install or launch the Desktop app and try again."
+diff --git a/codex-rs/tui/src/app/owned_transcript_tests.rs b/codex-rs/tui/src/app/owned_transcript_tests.rs
+index ea007f5eec..0676d387e2 100644
+--- a/codex-rs/tui/src/app/owned_transcript_tests.rs
++++ b/codex-rs/tui/src/app/owned_transcript_tests.rs
+@@ -956,6 +956,85 @@ async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Re
+     Ok(())
+ }
+ 
++#[tokio::test]
++async fn owned_transcript_selection_ctrl_c_interrupts_active_turn() -> Result<()> {
++    enum SelectionMode {
++        Mouse,
++        Keyboard,
++        Copy,
++    }
++    for selection_mode in [
++        SelectionMode::Mouse,
++        SelectionMode::Keyboard,
++        SelectionMode::Copy,
++    ] {
++        let (mut app, _events, mut operations) = make_test_app_with_channels().await;
++        let thread_id = ThreadId::new();
++        attach_thread(&mut app, thread_id);
++        app.transcript_cells = vec![user_cell("historical prompt")];
++        let mut app_server =
++            Box::pin(crate::start_embedded_app_server_for_picker(&app.config)).await?;
++        let mut tui = crate::tui::test_support::make_test_tui()?;
++        tui.set_owned_screen(/*owned*/ true)?;
++        app.chat_widget.handle_server_notification(
++            ServerNotification::TurnStarted(codex_app_server_protocol::TurnStartedNotification {
++                thread_id: thread_id.to_string(),
++                turn: codex_app_server_protocol::Turn {
++                    id: "active-turn".to_string(),
++                    root_turn_id: None,
++                    items_view: codex_app_server_protocol::TurnItemsView::Full,
++                    items: Vec::new(),
++                    status: codex_app_server_protocol::TurnStatus::InProgress,
++                    error: None,
++                    started_at: None,
++                    completed_at: None,
++                    duration_ms: None,
++                },
++            }),
++            /*replay_kind*/ None,
++        );
++        app.render_owned_transcript(&mut tui, Size::new(/*width*/ 80, /*height*/ 24))?;
++        for key in [
++            KeyEvent::new(KeyCode::Char(' '), KeyModifiers::CONTROL),
++            KeyEvent::new(KeyCode::Right, KeyModifiers::SHIFT),
++        ] {
++            app.handle_tui_event(&mut tui, &mut app_server, TuiEvent::Key(key))
++                .await?;
++        }
++        match selection_mode {
++            SelectionMode::Keyboard => {
++                app.transcript_view.begin_select_mode(&app.transcript_cells);
++            }
++            SelectionMode::Copy => {
++                app.transcript_view
++                    .begin_copy_mode(&app.transcript_cells, /*guard*/ None);
++            }
++            SelectionMode::Mouse => {}
++        }
++        assert!(app.transcript_view.has_active_interaction());
++        app.handle_tui_event(
++            &mut tui,
++            &mut app_server,
++            TuiEvent::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)),
++        )
++        .await?;
++        let interrupts = std::iter::from_fn(|| operations.try_recv().ok())
++            .filter(|event| matches!(event, AppCommand::Interrupt))
++            .count();
++        assert_eq!(
++            (
++                interrupts,
++                app.backtrack.overlay_preview_active,
++                tui.is_owned_screen(),
++            ),
++            (1, false, true),
++        );
++        tui.set_owned_screen(/*owned*/ false)?;
++        app_server.shutdown().await?;
++    }
++    Ok(())
++}
++
+ #[tokio::test]
+ async fn owned_backtrack_keys_edit_the_selected_prompt_and_restore_compact_view() -> Result<()> {
+     let (mut app, mut events, _operations) = make_test_app_with_channels().await;
+@@ -2056,12 +2135,7 @@ async fn fullscreen_composer_mouse_copy_and_input_ownership() -> Result<()> {
+     ] {
+         assert!(!app.handle_composer_copy_event(&mut tui, &event, |_, _| unreachable!()));
+     }
+-    let copy_events = [
+-        TuiEvent::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::SUPER)),
+-        TuiEvent::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL)),
+-        TuiEvent::Key(KeyEvent::new(KeyCode::Insert, KeyModifiers::CONTROL)),
+-        mouse(Down(Right), x + 2, y),
+-    ];
++    let copy_events = [mouse(Down(Right), x + 2, y)];
+     let mut selection_frames = Vec::new();
+     for (index, event) in copy_events.iter().enumerate() {
+         // Each confirmed copy clears the selection, so select again for the next gesture.
+@@ -2117,14 +2191,8 @@ async fn fullscreen_composer_mouse_copy_and_input_ownership() -> Result<()> {
+                     },
+                 )
+             );
+-            let gesture = match event {
+-                TuiEvent::Mouse(_) => "right-click",
+-                TuiEvent::Key(key) if key.code == KeyCode::Insert => "ctrl-insert",
+-                TuiEvent::Key(key) if key.modifiers == KeyModifiers::SUPER => "cmd-c",
+-                _ => "ctrl-c",
+-            };
+             selection_frames.push(format!(
+-                "{gesture} {result:?}\n{rendered_draft}\n{selection}"
++                "right-click {result:?}\n{rendered_draft}\n{selection}"
+             ));
+         }
+     }
+diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__tests__fullscreen_composer_right_click_copy.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__tests__fullscreen_composer_right_click_copy.snap
+index ef78c11d19..c33ac8a4d0 100644
+--- a/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__tests__fullscreen_composer_right_click_copy.snap
++++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__tests__fullscreen_composer_right_click_copy.snap
+@@ -2,42 +2,6 @@
+ source: tui/src/app/owned_transcript_tests.rs
+ expression: "format!(\"{}\\n\\n{}\", selection_frames.join(\"\\n\\n\"),\nnormalize_snapshot_paths(buffer_text(crate::custom_terminal::test_support::last_rendered_buffer(&tui.terminal))))"
+ ---
+-cmd-c Err("clipboard unavailable")
+-hello world
+-^^^^^······
+-
+-cmd-c Ok(Unconfirmed)
+-hello world
+-^^^^^······
+-
+-cmd-c Ok(Confirmed)
+-hello world
+-···········
+-
+-ctrl-c Err("clipboard unavailable")
+-hello world
+-^^^^^······
+-
+-ctrl-c Ok(Unconfirmed)
+-hello world
+-^^^^^······
+-
+-ctrl-c Ok(Confirmed)
+-hello world
+-···········
+-
+-ctrl-insert Err("clipboard unavailable")
+-hello world
+-^^^^^······
+-
+-ctrl-insert Ok(Unconfirmed)
+-hello world
+-^^^^^······
+-
+-ctrl-insert Ok(Confirmed)
+-hello world
+-···········
+-
+ right-click Err("clipboard unavailable")
+ hello world
+ ^^^^^······
+diff --git a/codex-rs/tui/src/app/tests/transcript_selection.rs b/codex-rs/tui/src/app/tests/transcript_selection.rs
+index f9725ad389..9bd03f91a6 100644
+--- a/codex-rs/tui/src/app/tests/transcript_selection.rs
++++ b/codex-rs/tui/src/app/tests/transcript_selection.rs
+@@ -140,7 +140,6 @@ async fn offline_selection_reserves_keys_and_preserves_draft_and_backtrack_state
+     app.reconnect.offline = true;
+     for key in [
+         KeyEvent::new(KeyCode::Char(' '), KeyModifiers::CONTROL),
+-        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+         KeyCode::Enter.into(),
+         KeyCode::Right.into(),
+         KeyCode::Left.into(),
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs b/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs
+index e706fec343..feb45a95eb 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs
+@@ -61,8 +61,7 @@ impl ChatComposer {
+         event: &TuiEvent,
+         copy: impl FnOnce(&str) -> Result<CopyStatus, String>,
+     ) -> Option<(usize, Result<CopyStatus, String>)> {
+-        let copy_requested = matches!(event, TuiEvent::Key(key) if crate::text_selection::is_copy_key(*key))
+-            || matches!(event, TuiEvent::Mouse(mouse)
++        let copy_requested = matches!(event, TuiEvent::Mouse(mouse)
+                     if mouse.kind == MouseEventKind::Down(MouseButton::Right)
+                         && self.draft.textarea.contains_mouse(*mouse));
+         if !copy_requested
+diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs b/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
+index 8207ecc24b..e1ae9fe05c 100644
+--- a/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
++++ b/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
+@@ -227,7 +227,8 @@ fn right_click_copy_uses_the_refreshed_editor_bounds() {
+     );
+     assert_eq!(composer.draft.textarea.mouse_selection_range(), selection);
+     let key = TuiEvent::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+-    composer.copy_selection(&key, |_| Ok(CopyStatus::Pending(2)));
++    assert_eq!(composer.copy_selection(&key, |_| unreachable!()), None);
++    composer.copy_selection(&event, |_| Ok(CopyStatus::Pending(2)));
+     let paste_target = composer.clipboard_paste_target(Some(KeyCode::Insert));
+     assert_eq!(
+         composer.finish_copy(&(2, Ok(CopyStatus::Confirmed)), /*current*/ true),
+diff --git a/codex-rs/tui/src/clipboard_copy.rs b/codex-rs/tui/src/clipboard_copy.rs
+index 9b018482b8..193b4e40c4 100644
+--- a/codex-rs/tui/src/clipboard_copy.rs
++++ b/codex-rs/tui/src/clipboard_copy.rs
+@@ -109,7 +109,7 @@ fn copy_to_clipboard(
+         forwarded_x11: capabilities.forwarded_x11,
+         wsl_session: is_wsl_session(),
+     };
+-    #[cfg(not(target_os = "android"))]
++    #[cfg(not(any(target_os = "android", target_os = "illumos", target_os = "solaris")))]
+     let native_copy = {
+         // Bound WSL native setup: even initialization can block forever.
+         let clipboard = (environment.uses_native(text) && !environment.wsl_session)
+@@ -122,9 +122,9 @@ fn copy_to_clipboard(
+             arboard_copy(clipboard, text, html)
+         }
+     };
+-    #[cfg(target_os = "android")]
++    #[cfg(any(target_os = "android", target_os = "illumos", target_os = "solaris"))]
+     let native_copy = |_text: &str, _html: Option<&str>| {
+-        Err("native clipboard unavailable on Android".to_string())
++        Err("native clipboard unavailable on this platform".to_string())
+     };
+     // Decide before propagating setup success or failure: either result could otherwise
+     // start a native write or fallback long after the user abandoned this request.
+@@ -275,7 +275,7 @@ fn copy_to_clipboard_with(
+ }
+ 
+ /// Write to the native clipboard. The TUI owns any process-wide stderr redirection.
+-#[cfg(not(target_os = "android"))]
++#[cfg(not(any(target_os = "android", target_os = "illumos", target_os = "solaris")))]
+ fn arboard_copy(
+     mut clipboard: arboard::Clipboard,
+     text: &str,
+diff --git a/codex-rs/tui/src/clipboard_copy/wsl.rs b/codex-rs/tui/src/clipboard_copy/wsl.rs
+index bce25d6a7f..080d8dc5fd 100644
+--- a/codex-rs/tui/src/clipboard_copy/wsl.rs
++++ b/codex-rs/tui/src/clipboard_copy/wsl.rs
+@@ -192,7 +192,12 @@ fn read_only_setup<T: Send + 'static>(
+     result.map_err(|error| format!("clipboard setup: {error}"))?
+ }
+ 
+-#[cfg(not(any(target_os = "linux", target_os = "android")))]
++#[cfg(not(any(
++    target_os = "linux",
++    target_os = "android",
++    target_os = "illumos",
++    target_os = "solaris"
++)))]
+ pub(super) fn native_clipboard() -> Result<arboard::Clipboard, String> {
+     Err("WSL native clipboard unavailable on this platform".into())
+ }
+diff --git a/codex-rs/tui/src/clipboard_paste.rs b/codex-rs/tui/src/clipboard_paste.rs
+index 64845eb133..693750aac0 100644
+--- a/codex-rs/tui/src/clipboard_paste.rs
++++ b/codex-rs/tui/src/clipboard_paste.rs
+@@ -168,7 +168,7 @@ impl EncodedImageFormat {
+ }
+ 
+ /// Recognize the first image before checking model support so text pastes still fall back.
+-#[cfg(not(target_os = "android"))]
++#[cfg(not(any(target_os = "android", target_os = "illumos", target_os = "solaris")))]
+ pub(crate) fn read_clipboard_images(
+     keep_reading: impl Fn() -> bool + Copy,
+ ) -> Result<impl Iterator<Item = image::DynamicImage>, PasteImageError> {
+@@ -233,7 +233,7 @@ fn clipboard_images(
+     Ok(std::iter::once(first).chain(images))
+ }
+ 
+-#[cfg(not(target_os = "android"))]
++#[cfg(not(any(target_os = "android", target_os = "illumos", target_os = "solaris")))]
+ fn read_clipboard_bitmap(
+     clipboard: &mut arboard::Clipboard,
+ ) -> Result<image::DynamicImage, PasteImageError> {
+@@ -275,12 +275,12 @@ fn read_clipboard_bitmap(
+ }
+ 
+ /// Android/Termux does not support arboard; return a clear error.
+-#[cfg(target_os = "android")]
++#[cfg(any(target_os = "android", target_os = "illumos", target_os = "solaris"))]
+ pub(crate) fn read_clipboard_images(
+     _keep_reading: impl Fn() -> bool,
+ ) -> Result<std::iter::Empty<image::DynamicImage>, PasteImageError> {
+     Err(PasteImageError::ClipboardUnavailable(
+-        "clipboard image paste is unsupported on Android".into(),
++        if cfg!(target_os = "android") { "clipboard image paste is unsupported on Android" } else { "clipboard image paste is unsupported on illumos and Solaris" }.into(),
+     ))
+ }
+ 
+diff --git a/codex-rs/tui/src/clipboard_paste/text.rs b/codex-rs/tui/src/clipboard_paste/text.rs
+index be02ee90bb..cf38b1568e 100644
+--- a/codex-rs/tui/src/clipboard_paste/text.rs
++++ b/codex-rs/tui/src/clipboard_paste/text.rs
+@@ -69,21 +69,21 @@ pub(crate) fn reader() -> impl FnMut(Instant) -> Result<String, String> {
+                 .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                 .map_err(|_| "clipboard read timed out")?;
+         }
+-        #[cfg(not(target_os = "android"))]
++        #[cfg(not(any(target_os = "android", target_os = "illumos", target_os = "solaris")))]
+         {
+             native_result(
+                 arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()),
+                 deadline,
+             )
+         }
+-        #[cfg(target_os = "android")]
++        #[cfg(any(target_os = "android", target_os = "illumos", target_os = "solaris"))]
+         {
+             validate(String::new(), deadline)
+         }
+     }
+ }
+ 
+-#[cfg(not(target_os = "android"))]
++#[cfg(not(any(target_os = "android", target_os = "illumos", target_os = "solaris")))]
+ pub(crate) fn native_result(
+     result: Result<String, arboard::Error>,
+     deadline: Instant,
+diff --git a/codex-rs/tui/src/device_login.rs b/codex-rs/tui/src/device_login.rs
+index f710cf1bca..7fc4a37c4d 100644
+--- a/codex-rs/tui/src/device_login.rs
++++ b/codex-rs/tui/src/device_login.rs
+@@ -18,6 +18,12 @@ use codex_app_server_protocol::ThreadStatus;
+ use codex_cloud_config::ConfigServerLoginMethod;
+ use std::io;
+ 
++#[cfg(any(target_os = "illumos", target_os = "solaris"))]
++pub(crate) async fn prefer_device_login() -> bool {
++    true
++}
++
++#[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
+ pub(crate) async fn prefer_device_login() -> bool {
+     if crate::terminal_capabilities::is_ssh_session()
+         || cfg!(target_os = "linux")
+@@ -66,6 +72,7 @@ pub(crate) async fn config_server_login_method(
+         ConfigServerLoginMethod::DeviceCode {
+             browser_fallback: Some(|url| {
+                 println!("{}", codex_cloud_config::config_server_sign_in_message(url));
++                #[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
+                 let _ = webbrowser::open(url);
+             }),
+             present: |prompt| {
+diff --git a/codex-rs/tui/src/ide_context/ipc.rs b/codex-rs/tui/src/ide_context/ipc.rs
+index 5fd76e0d17..0aeb51846f 100644
+--- a/codex-rs/tui/src/ide_context/ipc.rs
++++ b/codex-rs/tui/src/ide_context/ipc.rs
+@@ -610,6 +610,26 @@ fn validate_unix_peer_owner(stream: &std::os::unix::net::UnixStream) -> std::io:
+     ensure_peer_uid_matches_current_user(peer_uid)
+ }
+ 
++#[cfg(any(target_os = "illumos", target_os = "solaris"))]
++fn validate_unix_peer_owner(stream: &std::os::unix::net::UnixStream) -> std::io::Result<()> {
++    use std::os::fd::AsRawFd;
++
++    let mut credentials = std::ptr::null_mut();
++    let result = unsafe { libc::getpeerucred(stream.as_raw_fd(), &mut credentials) };
++    if result != 0 {
++        return Err(std::io::Error::last_os_error());
++    }
++    if credentials.is_null() {
++        return Err(std::io::Error::other(
++            "getpeerucred returned null credentials",
++        ));
++    }
++
++    let peer_uid = unsafe { libc::ucred_geteuid(credentials) };
++    unsafe { libc::ucred_free(credentials) };
++    ensure_peer_uid_matches_current_user(peer_uid)
++}
++
+ #[cfg(all(
+     unix,
+     not(any(
+@@ -619,7 +639,9 @@ fn validate_unix_peer_owner(stream: &std::os::unix::net::UnixStream) -> std::io:
+         target_os = "freebsd",
+         target_os = "openbsd",
+         target_os = "netbsd",
+-        target_os = "dragonfly"
++        target_os = "dragonfly",
++        target_os = "illumos",
++        target_os = "solaris"
+     ))
+ ))]
+ fn validate_unix_peer_owner(_stream: &std::os::unix::net::UnixStream) -> std::io::Result<()> {
+diff --git a/codex-rs/tui/src/lib.rs b/codex-rs/tui/src/lib.rs
+index c62cd8f6c1..aa925a8eb4 100644
+--- a/codex-rs/tui/src/lib.rs
++++ b/codex-rs/tui/src/lib.rs
+@@ -1262,7 +1262,9 @@ async fn run_ratatui_app(
+     let workload_identity_selected = is_workload_identity_selected();
+     color_eyre::install()?;
+ 
+-    tooltips::announcement::prewarm(initial_config.http_client_factory());
++    if initial_config.show_tooltips {
++        tooltips::announcement::prewarm(initial_config.http_client_factory());
++    }
+ 
+     // Forward panic reports through tracing so they appear in the UI status
+     // line, but do not swallow the default/color-eyre panic handler.
+@@ -2535,7 +2537,10 @@ fn determine_alt_screen_mode(
+     match tui_alternate_screen {
+         AltScreenMode::Always => true,
+         AltScreenMode::Never => false,
+-        AltScreenMode::Auto => !prefer_inline_screen,
++        AltScreenMode::Auto => {
++            !cfg!(any(target_os = "illumos", target_os = "solaris"))
++                && !prefer_inline_screen
++        }
+     }
+ }
+ 
+diff --git a/codex-rs/tui/src/main_tests.rs b/codex-rs/tui/src/main_tests.rs
+new file mode 100644
+index 0000000000..e3338bed43
+--- /dev/null
++++ b/codex-rs/tui/src/main_tests.rs
+@@ -0,0 +1,136 @@
++use clap::Parser;
++use pretty_assertions::assert_eq;
++
++use super::Command;
++use super::TopCli;
++use super::merge_resume_command;
++use super::prepare_exec_command;
++use super::write_completion;
++
++fn parse_resume(args: &[&str]) -> codex_tui::Cli {
++    let parsed = TopCli::try_parse_from(args).expect("arguments should parse");
++    let Command::Resume(command) = parsed.subcommand.expect("resume command should be present")
++    else {
++        panic!("expected resume command");
++    };
++    merge_resume_command(parsed.inner, command).expect("resume command should merge")
++}
++
++fn parse_exec(args: &[&str]) -> codex_exec::Cli {
++    let parsed = TopCli::try_parse_from(args).expect("arguments should parse");
++    let Command::Exec(command) = parsed.subcommand.expect("exec command should be present") else {
++        panic!("expected exec command");
++    };
++    prepare_exec_command(command, &parsed.inner, parsed.config_overrides)
++}
++
++#[test]
++fn resume_session_id_sets_direct_resume() {
++    let cli = parse_resume(&["codex", "resume", "00000000-0000-4000-8000-000000000001"]);
++
++    assert_eq!(
++        cli.resume_session_id.as_deref(),
++        Some("00000000-0000-4000-8000-000000000001")
++    );
++    assert!(!cli.resume_picker);
++    assert!(!cli.resume_last);
++}
++
++#[test]
++fn resume_without_target_opens_picker() {
++    let cli = parse_resume(&["codex", "resume"]);
++
++    assert!(cli.resume_picker);
++    assert!(!cli.resume_last);
++    assert_eq!(cli.resume_session_id, None);
++}
++
++#[test]
++fn resume_last_accepts_prompt() {
++    let cli = parse_resume(&["codex", "resume", "--last", "continue from here"]);
++
++    assert!(cli.resume_last);
++    assert_eq!(cli.prompt.as_deref(), Some("continue from here"));
++    assert_eq!(cli.resume_session_id, None);
++}
++
++#[test]
++fn resume_forwards_scoped_options() {
++    let cli = parse_resume(&[
++        "codex",
++        "resume",
++        "--all",
++        "--include-non-interactive",
++        "--search",
++        "-m",
++        "example/model-a",
++        "session-name",
++        "continue",
++    ]);
++
++    assert_eq!(cli.resume_session_id.as_deref(), Some("session-name"));
++    assert_eq!(cli.prompt.as_deref(), Some("continue"));
++    assert!(cli.resume_show_all);
++    assert!(cli.resume_include_non_interactive);
++    assert!(cli.web_search);
++    assert_eq!(cli.model.as_deref(), Some("example/model-a"));
++}
++
++#[test]
++fn exec_inherits_root_options_and_parses_exec_options() {
++    let cli = parse_exec(&[
++        "codex",
++        "-c",
++        "model_provider=root",
++        "-m",
++        "root-model",
++        "-C",
++        "/root/workspace",
++        "exec",
++        "-m",
++        "exec-model",
++        "--json",
++        "inspect",
++    ]);
++
++    assert_eq!(cli.model.as_deref(), Some("exec-model"));
++    assert_eq!(
++        cli.cwd.as_deref(),
++        Some(std::path::Path::new("/root/workspace"))
++    );
++    assert!(cli.json);
++    assert_eq!(cli.prompt.as_deref(), Some("inspect"));
++    assert_eq!(
++        cli.config_overrides.raw_overrides,
++        vec!["model_provider=root".to_string()]
++    );
++}
++
++#[test]
++fn exec_review_subcommand_is_available() {
++    let cli = parse_exec(&["codex", "exec", "review", "--uncommitted"]);
++
++    let Some(codex_exec::Command::Review(review)) = cli.command else {
++        panic!("expected exec review command");
++    };
++    assert!(review.uncommitted);
++}
++
++#[test]
++fn completion_includes_restored_commands() {
++    let parsed =
++        TopCli::try_parse_from(["codex", "completion", "bash"]).expect("arguments should parse");
++    let Command::Completion(command) = parsed
++        .subcommand
++        .expect("completion command should be present")
++    else {
++        panic!("expected completion command");
++    };
++    let mut output = Vec::new();
++
++    write_completion(command, &mut output);
++
++    let output = String::from_utf8(output).expect("completion should be UTF-8");
++    assert!(output.contains("exec"));
++    assert!(output.contains("resume"));
++}
+diff --git a/codex-rs/tui/src/onboarding/auth.rs b/codex-rs/tui/src/onboarding/auth.rs
+index ecd87a72db..311af45b87 100644
+--- a/codex-rs/tui/src/onboarding/auth.rs
++++ b/codex-rs/tui/src/onboarding/auth.rs
+@@ -1128,7 +1128,7 @@ impl AuthModeWidget {
+                         &sign_in_state,
+                         &request_frame,
+                         ContinueInBrowserState { login_id, auth_url },
+-                        webbrowser::open,
++                        open_auth_url,
+                     );
+                 }
+                 Ok(other) => {
+@@ -1328,6 +1328,18 @@ fn show_chatgpt_login_in_browser(
+     }
+ }
+ 
++#[cfg(any(target_os = "illumos", target_os = "solaris"))]
++pub(super) fn open_auth_url(_url: &str) -> std::io::Result<()> {
++    Err(std::io::Error::other(
++        "browser launching is unsupported on illumos and Solaris",
++    ))
++}
++
++#[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
++pub(super) fn open_auth_url(url: &str) -> std::io::Result<()> {
++    webbrowser::open(url)
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/codex-rs/tui/src/onboarding/gateway_login.rs b/codex-rs/tui/src/onboarding/gateway_login.rs
+index cea92c3438..51369e6a4f 100644
+--- a/codex-rs/tui/src/onboarding/gateway_login.rs
++++ b/codex-rs/tui/src/onboarding/gateway_login.rs
+@@ -185,7 +185,7 @@ impl AuthModeWidget {
+             drop(state);
+             self.request_frame.schedule_frame();
+             tokio::task::spawn_blocking(move || {
+-                let _ = webbrowser::open(&auth_url);
++                let _ = super::auth::open_auth_url(&auth_url);
+             });
+         }
+     }
+diff --git a/codex-rs/tui/src/pager_overlay/transcript.rs b/codex-rs/tui/src/pager_overlay/transcript.rs
+index bf23602702..c285286d3e 100644
+--- a/codex-rs/tui/src/pager_overlay/transcript.rs
++++ b/codex-rs/tui/src/pager_overlay/transcript.rs
+@@ -733,10 +733,21 @@ impl TranscriptOverlay {
+         } else if let ViewAction::Dot(action) = action {
+             self.dot_action = Some(action);
+         } else if let ViewAction::OpenLink(url) = action {
+-            if let Some(thread_id) = crate::thread_links::thread_id(&url) {
+-                self.pending_thread_link = Some(thread_id);
+-            } else if let Err(error) = webbrowser::open(&url) {
+-                self.notice = Some(format!("Could not open link: {error}"));
++            #[cfg(any(target_os = "illumos", target_os = "solaris"))]
++            {
++                let _ = url;
++                self.notice = Some(
++                    "Could not open link: browser launching is unsupported on illumos and Solaris"
++                        .to_string(),
++                );
++            }
++            #[cfg(not(any(target_os = "illumos", target_os = "solaris")))]
++            {
++                if let Some(thread_id) = crate::thread_links::thread_id(&url) {
++                    self.pending_thread_link = Some(thread_id);
++                } else if let Err(error) = webbrowser::open(&url) {
++                    self.notice = Some(format!("Could not open link: {error}"));
++                }
+             }
+         }
+     }
+diff --git a/codex-rs/tui/src/pager_overlay/transcript_tests.rs b/codex-rs/tui/src/pager_overlay/transcript_tests.rs
+index 6703389024..779b4b2ed2 100644
+--- a/codex-rs/tui/src/pager_overlay/transcript_tests.rs
++++ b/codex-rs/tui/src/pager_overlay/transcript_tests.rs
+@@ -608,6 +608,48 @@ fn transcript_overlay_preserves_semantic_web_links() {
+     }));
+ }
+ 
++#[cfg(any(target_os = "illumos", target_os = "solaris"))]
++#[tokio::test]
++async fn transcript_overlay_reports_unsupported_link_open() -> Result<()> {
++    use crossterm::event::KeyModifiers;
++    use crossterm::event::MouseButton;
++    use crossterm::event::MouseEvent;
++    use crossterm::event::MouseEventKind;
++    use ratatui::layout::Size;
++
++    let mut overlay = transcript_overlay(vec![Arc::new(history_cell::AgentMarkdownCell::new(
++        "[docs](https://example.com/docs)".to_string(),
++        std::path::Path::new("/tmp"),
++    ))]);
++    let area = Rect::new(
++        /*x*/ 0, /*y*/ 0, /*width*/ 100, /*height*/ 10,
++    );
++    overlay.render(area, &mut Buffer::empty(area));
++    let mut tui = crate::tui::test_support::make_test_tui()?;
++    tui.terminal.resize(Size::new(area.width, area.height))?;
++    for kind in [
++        MouseEventKind::Down(MouseButton::Left),
++        MouseEventKind::Up(MouseButton::Left),
++    ] {
++        overlay.handle_event(
++            &mut tui,
++            TuiEvent::Mouse(MouseEvent {
++                kind,
++                column: 1,
++                row: 1,
++                modifiers: KeyModifiers::NONE,
++            }),
++        )?;
++        overlay.render(area, &mut Buffer::empty(area));
++    }
++
++    let mut buffer = Buffer::empty(area);
++    overlay.render(area, &mut buffer);
++    let status = Rect::new(/*x*/ 0, /*y*/ 6, area.width, /*height*/ 1);
++    assert_snapshot!(buffer_to_text(&buffer, status).trim_end(), @"Could not open link: browser launching is unsupported on illumos and Solaris");
++    Ok(())
++}
++
+ #[test]
+ fn transcript_overlay_preserves_live_tail_when_prepending_history() {
+     let mut overlay = transcript_overlay(vec![Arc::new(TestCell {
+diff --git a/codex-rs/tui/src/startup_presentation_tests.rs b/codex-rs/tui/src/startup_presentation_tests.rs
+index 127c3bcd93..e2419eb5f0 100644
+--- a/codex-rs/tui/src/startup_presentation_tests.rs
++++ b/codex-rs/tui/src/startup_presentation_tests.rs
+@@ -53,14 +53,24 @@ async fn selected_profile_controls_submit_before_the_first_frame() -> anyhow::Re
+ #[tokio::test]
+ async fn first_frame_respects_screen_and_status_line_overrides() -> anyhow::Result<()> {
+     let home = tempfile::tempdir()?;
++    let default_uses_alternate_screen = !cfg!(any(target_os = "illumos", target_os = "solaris"));
++    let default_presentation = (
++        default_uses_alternate_screen,
++        default_uses_alternate_screen,
++        true,
++    );
+     for (config, args, expected) in [
+-        ("", vec!["codex"], (true, true, true)),
+-        ("[tui]\n", vec!["codex"], (true, true, true)),
++        ("", vec!["codex"], default_presentation),
++        (
++            "[tui]\nalternate_screen = \"auto\"\n",
++            vec!["codex"],
++            default_presentation,
++        ),
+         ("", vec!["codex", "--no-alt-screen"], (false, false, true)),
+         (
+             "[tui]\nfullscreen_transcript = true\n",
+             vec!["codex"],
+-            (true, true, true),
++            default_presentation,
+         ),
+         (
+             "[tui]\nfullscreen_transcript = true\n",
+@@ -70,6 +80,21 @@ async fn first_frame_respects_screen_and_status_line_overrides() -> anyhow::Resu
+         (
+             "[tui]\nfullscreen_transcript = false\n",
+             vec!["codex"],
++            (default_uses_alternate_screen, false, true),
++        ),
++        (
++            "[tui]\nalternate_screen = \"always\"\n",
++            vec!["codex"],
++            (true, true, true),
++        ),
++        (
++            "[tui]\nalternate_screen = \"always\"\n",
++            vec!["codex", "--no-alt-screen"],
++            (false, false, true),
++        ),
++        (
++            "[tui]\nfullscreen_transcript = false\nalternate_screen = \"always\"\n",
++            vec!["codex"],
+             (true, false, true),
+         ),
+         (
+diff --git a/codex-rs/tui/src/text_selection.rs b/codex-rs/tui/src/text_selection.rs
+index b2fbfb1073..594c84b94f 100644
+--- a/codex-rs/tui/src/text_selection.rs
++++ b/codex-rs/tui/src/text_selection.rs
+@@ -66,13 +66,14 @@ pub(crate) fn click_count(
+ }
+ 
+ pub(crate) fn is_copy_key(key: KeyEvent) -> bool {
++    // Plain Ctrl+C is reserved for interruption, including while text is selected.
+     // Kitty reports Cmd+C as Super+C, including over SSH. Crossterm may report
+     // Ctrl+Shift+C as uppercase C with only Control set. Windows Terminal forwards
+     // Ctrl+Insert when its Copy action has no native terminal selection.
+     let (code, modifiers) = crate::key_hint::normalize_key_parts(key.code, key.modifiers);
+     key.kind != KeyEventKind::Release
+         && ((code == KeyCode::Char('c')
+-            && (matches!(modifiers, KeyModifiers::CONTROL | KeyModifiers::SUPER)
++            && (modifiers == KeyModifiers::SUPER
+                 || modifiers == (KeyModifiers::CONTROL | KeyModifiers::SHIFT)))
+             || (code == KeyCode::Insert && modifiers == KeyModifiers::CONTROL))
+ }
+diff --git a/codex-rs/tui/src/transcript_view/footer.rs b/codex-rs/tui/src/transcript_view/footer.rs
+index 9c8ba5d670..e89233920d 100644
+--- a/codex-rs/tui/src/transcript_view/footer.rs
++++ b/codex-rs/tui/src/transcript_view/footer.rs
+@@ -135,10 +135,7 @@ impl TranscriptView {
+                     first_fitting_line(
+                         [
+                             self.status_line_with_navigation(
+-                                &format!(
+-                                    "{} copy · enter copy & follow · esc clear",
+-                                    crate::key_hint::ctrl(KeyCode::Char('c')).display_label()
+-                                ),
++                                "enter copy & follow · esc clear",
+                                 motion,
+                             ),
+                             selection_hint(width),
+@@ -287,10 +284,6 @@ impl TranscriptView {
+ fn selection_hint(width: u16) -> Line<'static> {
+     first_fitting_line(
+         [
+-            &format!(
+-                "{} copy · enter copy & follow · esc clear",
+-                crate::key_hint::ctrl(KeyCode::Char('c')).display_label()
+-            ),
+             "enter copy & follow · esc clear",
+             "enter copy+↓ · esc",
+             "esc clear",
+diff --git a/codex-rs/tui/src/transcript_view/footer_tests.rs b/codex-rs/tui/src/transcript_view/footer_tests.rs
+index ed5605c3a5..21f6da6a83 100644
+--- a/codex-rs/tui/src/transcript_view/footer_tests.rs
++++ b/codex-rs/tui/src/transcript_view/footer_tests.rs
+@@ -102,14 +102,14 @@ fn selection_at_bottom_restores_footer_without_resuming_following() {
+         ));
+     }
+     insta::assert_snapshot!(observations.join("\n"), @"
+-    Partial, selected at bottom: ⌃c copy · enter copy & follow · esc clear
++    Partial, selected at bottom: enter copy & follow · esc clear
+     Partial, clicked away: <composer hints>
+     Partial, scrolled down at bottom: <composer hints>
+-    Partial, selected above bottom: Earlier messages available.  ⌃c copy · enter copy & follow · esc clear
+-    Complete, selected at bottom: ⌃c copy · enter copy & follow · esc clear
++    Partial, selected above bottom: Earlier messages available.  enter copy & follow · esc clear
++    Complete, selected at bottom: enter copy & follow · esc clear
+     Complete, clicked away: <composer hints>
+     Complete, scrolled down at bottom: <composer hints>
+-    Complete, selected above bottom: ⌃c copy · enter copy & follow · esc clear
++    Complete, selected above bottom: enter copy & follow · esc clear
+     ");
+ }
+ 
+@@ -191,12 +191,11 @@ fn loading_preserves_selected_content_and_copy_action() {
+             .expect("loading selection footer");
+         assert_eq!((footer.cursor_column, footer.is_interactive), (None, true));
+         insta::allow_duplicates! {
+-            insta::assert_snapshot!(footer.text.to_string(), @"↑ Loading earlier messages… · ⌃c copy · enter copy & follow · esc clear");
++            insta::assert_snapshot!(footer.text.to_string(), @"↑ Loading earlier messages… · enter copy & follow · esc clear");
+         }
+-        let Some(ViewAction::Copy(copied)) = view.handle_key(
+-            KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+-            &cells,
+-        ) else {
++        let Some(ViewAction::CopyAndFollow(copied)) =
++            view.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &cells)
++        else {
+             panic!("copy selection while loading");
+         };
+         assert_eq!(copied, "selected words");
+@@ -209,7 +208,7 @@ fn loading_preserves_selected_content_and_copy_action() {
+     let footer = view
+         .footer(/*width*/ 80, MotionMode::Reduced)
+         .expect("selection footer after loading");
+-    insta::assert_snapshot!(footer.text.to_string(), @"⌃c copy · enter copy & follow · esc clear");
++    insta::assert_snapshot!(footer.text.to_string(), @"enter copy & follow · esc clear");
+     assert_eq!(
+         view.selected_text(&cells),
+         Some("selected words".to_string())
+@@ -221,7 +220,7 @@ fn loading_preserves_selected_content_and_copy_action() {
+             .text
+             .to_string(),
+         format!(
+-            "⌃c copy · enter copy & follow · esc clear · Retry: {}",
++            "enter copy & follow · esc clear · Retry: {}",
+             JumpTarget::Beginning.hint_label(),
+         ),
+     );
+diff --git a/codex-rs/tui/src/transcript_view/input.rs b/codex-rs/tui/src/transcript_view/input.rs
+index 1016077ec4..ec5e42b165 100644
+--- a/codex-rs/tui/src/transcript_view/input.rs
++++ b/codex-rs/tui/src/transcript_view/input.rs
+@@ -260,6 +260,13 @@ impl TranscriptView {
+         if START_TRANSCRIPT_SELECTION.is_press(key) || JumpTarget::from_key(key).is_some() {
+             return true;
+         }
++        // Selection modes must not consume the terminal's interrupt key.
++        if code == KeyCode::Char('c')
++            && modifiers == KeyModifiers::CONTROL
++            && (self.copy_mode.is_some() || self.select_mode.is_some())
++        {
++            return false;
++        }
+         if self.copy_mode.is_some() {
+             return true;
+         }
+@@ -296,6 +303,12 @@ impl TranscriptView {
+         if key.kind == KeyEventKind::Release {
+             return None;
+         }
++        if (self.copy_mode.is_some() || self.select_mode.is_some())
++            && crate::key_hint::normalize_key_parts(key.code, key.modifiers)
++                == (KeyCode::Char('c'), KeyModifiers::CONTROL)
++        {
++            return None;
++        }
+         if let Some(action) = self.handle_copy_mode_key(key, cells) {
+             return Some(action);
+         }
+diff --git a/codex-rs/tui/src/transcript_view/prompt_header_tests.rs b/codex-rs/tui/src/transcript_view/prompt_header_tests.rs
+index dbef394f6a..016713d769 100644
+--- a/codex-rs/tui/src/transcript_view/prompt_header_tests.rs
++++ b/codex-rs/tui/src/transcript_view/prompt_header_tests.rs
+@@ -190,10 +190,9 @@ fn mouse_selection_preserves_header_reservation_at_turn_boundaries() {
+                     &cells,
+                 );
+                 assert_eq!(render(&mut view, &cells, width, height), selected);
+-                let Some(ViewAction::Copy(copied)) = view.handle_key(
+-                    KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+-                    &cells,
+-                ) else {
++                let Some(ViewAction::CopyAndFollow(copied)) =
++                    view.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &cells)
++                else {
+                     panic!("copy selection at {width}x{height}");
+                 };
+                 assert_eq!(copied, "10:16 AM");
+diff --git a/codex-rs/tui/src/transcript_view/search_tests.rs b/codex-rs/tui/src/transcript_view/search_tests.rs
+index 97ae276acf..49617f1e7e 100644
+--- a/codex-rs/tui/src/transcript_view/search_tests.rs
++++ b/codex-rs/tui/src/transcript_view/search_tests.rs
+@@ -2140,11 +2140,8 @@ fn selection_keys_precede_find_and_typing_returns_to_query() {
+     );
+     view.handle_key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE), &cells);
+     assert!(matches!(
+-        view.handle_key(
+-            KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+-            &cells
+-        ),
+-        Some(ViewAction::Copy(_))
++        view.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &cells),
++        Some(ViewAction::CopyAndFollow(_))
+     ));
+     assert!(view.is_search_editing());
+     view.handle_key(
+diff --git a/codex-rs/tui/src/transcript_view/selection_tests.rs b/codex-rs/tui/src/transcript_view/selection_tests.rs
+index 70e0c55d17..c5325e611d 100644
+--- a/codex-rs/tui/src/transcript_view/selection_tests.rs
++++ b/codex-rs/tui/src/transcript_view/selection_tests.rs
+@@ -142,20 +142,8 @@ fn copy_shortcuts_clear_selection_only_after_confirmed_delivery() {
+     let cells: Vec<Arc<dyn HistoryCell>> = vec![Arc::new(PlainHistoryCell::new(vec![
+         "selected\tca\rfé\x1b\u{85}".into(),
+     ]))];
+-    for key in [
+-        KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
+-        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+-        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::SUPER),
+-        KeyEvent::new(
+-            KeyCode::Char('c'),
+-            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+-        ),
+-        KeyEvent::new(
+-            KeyCode::Char('C'),
+-            KeyModifiers::CONTROL | KeyModifiers::SHIFT,
+-        ),
+-        KeyEvent::new(KeyCode::Char('C'), KeyModifiers::CONTROL),
+-    ] {
++    let key = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
++    {
+         for status in [CopyStatus::Confirmed, CopyStatus::Unconfirmed] {
+             for searching in [false, true] {
+                 let mut view = TranscriptView::default();
+@@ -222,46 +210,6 @@ fn copy_shortcuts_clear_selection_only_after_confirmed_delivery() {
+     }
+ }
+ 
+-#[test]
+-fn command_c_ignores_release_and_copies_only_an_active_selection() {
+-    let cells: Vec<Arc<dyn HistoryCell>> = vec![Arc::new(PlainHistoryCell::new(vec![
+-        "selected café".into(),
+-    ]))];
+-    let mut view = TranscriptView::default();
+-    let command_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::SUPER);
+-    render(&mut view, &cells, /*width*/ 24, /*height*/ 3);
+-    assert!(view.handle_key(command_c, &cells).is_none());
+-    view.begin_selection(&cells, /*column*/ 0, /*row*/ 0, /*clicks*/ 3);
+-    assert!(
+-        view.handle_key(
+-            KeyEvent::new_with_kind(
+-                KeyCode::Char('c'),
+-                KeyModifiers::SUPER,
+-                KeyEventKind::Release,
+-            ),
+-            &cells,
+-        )
+-        .is_none()
+-    );
+-    assert_eq!(view.selected_text(&cells).as_deref(), Some("selected café"));
+-    let Some(ViewAction::Copy(text)) = view.handle_key(command_c, &cells) else {
+-        panic!("Cmd+C must copy the transcript selection");
+-    };
+-    assert_eq!(text, "selected café");
+-    view.copy_selected_text_with(&cells, &text, /*clear_selection*/ true, |_, _format| {
+-        Ok(crate::clipboard_copy::CopyStatus::Confirmed)
+-    })
+-    .unwrap();
+-    assert!(view.handle_key(command_c, &cells).is_none());
+-    assert!(
+-        view.handle_key(
+-            KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+-            &cells
+-        )
+-        .is_none()
+-    );
+-}
+-
+ #[test]
+ fn enter_on_an_empty_selection_does_not_copy_or_reach_the_composer() {
+     let cells: Vec<Arc<dyn HistoryCell>> =
+@@ -518,10 +466,9 @@ fn tool_selection_copies_its_displayed_revision_after_the_tool_commits() {
+         /*revision*/ 2,
+     );
+     render(&mut view, &cells, /*width*/ 32, /*height*/ 8);
+-    let Some(ViewAction::Copy(copied)) = view.handle_key(
+-        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+-        &cells,
+-    ) else {
++    let Some(ViewAction::CopyAndFollow(copied)) =
++        view.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &cells)
++    else {
+         panic!("copy action");
+     };
+     assert_eq!(copied, selected);
+diff --git a/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__narrow_selection_and_search_keep_complete_exit_hints.snap b/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__narrow_selection_and_search_keep_complete_exit_hints.snap
+index 56398918e6..4dc42fdcab 100644
+--- a/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__narrow_selection_and_search_keep_complete_exit_hints.snap
++++ b/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__narrow_selection_and_search_keep_complete_exit_hints.snap
+@@ -5,7 +5,7 @@ expression: "snapshots.join(\"\\n\")"
+ search=false, 12 columns: esc clear
+ search=false, 20 columns: enter copy+↓ · esc
+ search=false, 32 columns: enter copy & follow · esc clear
+-search=false, 80 columns: ⌃c copy · enter copy & follow · esc clear
++search=false, 80 columns: enter copy & follow · esc clear
+ search=true, 12 columns: esc cancel
+ search=true, 20 columns: enter accept · esc
+ search=true, 32 columns: enter accept · esc cancel
+diff --git a/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__selection_hint_threshold.snap b/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__selection_hint_threshold.snap
+index 2c65d8bf16..c1612ec202 100644
+--- a/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__selection_hint_threshold.snap
++++ b/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__selection_hint_threshold.snap
+@@ -6,7 +6,7 @@ searching=false · mouse down
+ <composer hints>
+ 
+ searching=false · one character
+-⌃c copy · enter copy & follow · esc clear
++enter copy & follow · esc clear
+ 
+ searching=false · back to anchor
+ <composer hints>
+@@ -20,7 +20,7 @@ Searching… · full transcript · esc cancel
+ 
+ searching=true · one character
+ Find:
+-⌃c copy · enter copy & follow · esc clear
++enter copy & follow · esc clear
+ 
+ searching=true · back to anchor
+ Find:
+diff --git a/codex-rs/tui/src/tui/alternate_screen_windows_tests.rs b/codex-rs/tui/src/tui/alternate_screen_windows_tests.rs
+new file mode 100644
+index 0000000000..abf0dd2945
+--- /dev/null
++++ b/codex-rs/tui/src/tui/alternate_screen_windows_tests.rs
+@@ -0,0 +1,85 @@
++//! Exercise Windows console mouse capture in a separate process with its own console.
++
++use super::AlternateScreen;
++use pretty_assertions::assert_eq;
++use std::fs::File;
++use std::fs::OpenOptions;
++use std::os::windows::io::AsRawHandle;
++use std::os::windows::process::CommandExt;
++use std::process::Command;
++use windows_sys::Win32::System::Console::ENABLE_MOUSE_INPUT;
++use windows_sys::Win32::System::Console::GetConsoleMode;
++use windows_sys::Win32::System::Console::SetConsoleMode;
++use windows_sys::Win32::System::Threading::CREATE_NEW_CONSOLE;
++
++const CHILD_ENV: &str = "CODEX_TUI_MOUSE_CAPTURE_TEST_CHILD";
++
++fn console_mode(input: &File) -> u32 {
++    let mut mode = 0;
++    // SAFETY: input is an open console handle and mode points to writable storage.
++    let result = unsafe { GetConsoleMode(input.as_raw_handle(), &mut mode) };
++    assert_ne!(result, 0, "{}", std::io::Error::last_os_error());
++    mode
++}
++
++#[test]
++fn mouse_capture_restores_console_mode_and_encoding() {
++    if std::env::var_os(CHILD_ENV).is_none() {
++        let output = Command::new(std::env::current_exe().expect("test binary"))
++            .args([
++                "--exact",
++                "tui::alternate_screen::windows_tests::mouse_capture_restores_console_mode_and_encoding",
++                "--nocapture",
++            ])
++            .env(CHILD_ENV, "1")
++            .creation_flags(CREATE_NEW_CONSOLE)
++            .output()
++            .expect("run isolated console test");
++        assert!(
++            output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
++            "stdout: {}\nstderr: {}",
++            String::from_utf8_lossy(&output.stdout),
++            String::from_utf8_lossy(&output.stderr),
++        );
++        return;
++    }
++
++    let input = OpenOptions::new()
++        .read(true)
++        .write(true)
++        .open("CONIN$")
++        .expect("open console input");
++    let initial_mode = console_mode(&input) & !ENABLE_MOUSE_INPUT;
++    // SAFETY: input is an open console handle and initial_mode is a valid console input mode.
++    let result = unsafe { SetConsoleMode(input.as_raw_handle(), initial_mode) };
++    assert_ne!(result, 0, "{}", std::io::Error::last_os_error());
++    let original_mode = console_mode(&input);
++    assert_eq!(original_mode & ENABLE_MOUSE_INPUT, 0);
++    let screen = AlternateScreen::default();
++    let mut output = Vec::new();
++    let mut terminal = vt100::Parser::new(
++        /*rows*/ 24, /*cols*/ 80, /*scrollback_len*/ 0,
++    );
++
++    screen
++        .configure_input(&mut output, super::AlternateInput::MouseCapture)
++        .unwrap();
++    terminal.process(&std::mem::take(&mut output));
++    assert_ne!(console_mode(&input) & ENABLE_MOUSE_INPUT, 0);
++    assert_eq!(
++        terminal.screen().mouse_protocol_encoding(),
++        vt100::MouseProtocolEncoding::Sgr,
++    );
++
++    screen
++        .configure_input(&mut output, super::AlternateInput::AlternateScroll)
++        .unwrap();
++    terminal.process(&output);
++    assert_eq!(
++        (
++            console_mode(&input),
++            terminal.screen().mouse_protocol_encoding()
++        ),
++        (original_mode, vt100::MouseProtocolEncoding::Default),
++    );
++}
+diff --git a/codex-rs/utils/pty/src/child_tests.rs b/codex-rs/utils/pty/src/child_tests.rs
+index d6fa63ed9a..52a34f41c1 100644
+--- a/codex-rs/utils/pty/src/child_tests.rs
++++ b/codex-rs/utils/pty/src/child_tests.rs
+@@ -120,7 +120,7 @@ fn non_killing_drop_reaps_after_runtime_shutdown() -> anyhow::Result<()> {
+             unsafe {
+                 libc::waitid(
+                     libc::P_PID,
+-                    pid,
++                    pid as libc::id_t,
+                     info.as_mut_ptr(),
+                     libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+                 )
+@@ -145,7 +145,7 @@ fn wait_until_reaped(pid: u32) -> anyhow::Result<()> {
+         if unsafe {
+             libc::waitid(
+                 libc::P_PID,
+-                pid,
++                pid as libc::id_t,
+                 info.as_mut_ptr(),
+                 libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+             )
+diff --git a/codex-rs/utils/pty/src/pipe_unix_tests.rs b/codex-rs/utils/pty/src/pipe_unix_tests.rs
+index fcb8f3bec1..98e653b7f2 100644
+--- a/codex-rs/utils/pty/src/pipe_unix_tests.rs
++++ b/codex-rs/utils/pty/src/pipe_unix_tests.rs
+@@ -41,9 +41,12 @@ async fn descriptor_capture_pressure_falls_back_to_direct_spawn() -> anyhow::Res
+         .map(AsRawFd::as_raw_fd)
+         .collect::<Vec<_>>();
+     let excluded = descriptors[16].as_raw_fd();
++    // A closed descriptor can still have a /dev/fd entry on Solaris.
++    // Check after exec, so temporary shell descriptors have closed as well.
+     let script = format!(
+         "for fd in \"$@\"; do test -e /dev/fd/$fd || exit 10; done; \
+-         test ! -e /dev/fd/{excluded} || exit 11; /bin/cat /dev/fd/$1"
++         /bin/cat /dev/fd/{excluded} >/dev/null 2>&1 && exit 11; \
++         /bin/cat /dev/fd/$1"
+     );
+     let mut args = vec!["-c".to_owned(), script, "sh".to_owned()];
+     args.extend(targets.iter().map(ToString::to_string));
+diff --git a/codex-rs/windows-sandbox-rs/src/desktop_tests.rs b/codex-rs/windows-sandbox-rs/src/desktop_tests.rs
+index 00d516058f..62e43fc10f 100644
+--- a/codex-rs/windows-sandbox-rs/src/desktop_tests.rs
++++ b/codex-rs/windows-sandbox-rs/src/desktop_tests.rs
+@@ -7,6 +7,7 @@ use crate::setup::SandboxSetupRequest;
+ use crate::setup::SetupRootOverrides;
+ use crate::spawn_prep::legacy_session_capability_roots;
+ use crate::spawn_prep::prepare_legacy_session_security;
++use crate::winutil::current_account_name;
+ use anyhow::Result;
+ use codex_protocol::models::PermissionProfile;
+ use codex_protocol::permissions::NetworkSandboxPolicy;
+@@ -20,10 +21,6 @@ use std::os::windows::io::FromRawHandle;
+ use std::os::windows::io::OwnedHandle;
+ use std::path::Path;
+ use tempfile::TempDir;
+-use windows_sys::Win32::NetworkManagement::NetManagement::DNLEN;
+-use windows_sys::Win32::NetworkManagement::NetManagement::UNLEN;
+-use windows_sys::Win32::Security::Authentication::Identity::GetUserNameExW;
+-use windows_sys::Win32::Security::Authentication::Identity::NameSamCompatible;
+ 
+ #[test]
+ fn private_desktop_rejects_interactive_and_injected_names() {
+@@ -218,16 +215,6 @@ fn legacy_desktop_reuses_only_equivalent_permissions() -> Result<()> {
+     Ok(())
+ }
+ 
+-fn current_account_name() -> Result<String> {
+-    // Bazel does not provide USERDOMAIN or USERNAME in the test environment.
+-    let mut account = [0; (DNLEN + UNLEN + 2) as usize];
+-    let mut length = account.len() as u32;
+-    if !unsafe { GetUserNameExW(NameSamCompatible, account.as_mut_ptr(), &mut length) } {
+-        return Err(std::io::Error::last_os_error().into());
+-    }
+-    Ok(String::from_utf16(&account[..length as usize])?)
+-}
+-
+ fn workspace_permissions(workspace: &Path) -> Result<ResolvedWindowsSandboxPermissions> {
+     ResolvedWindowsSandboxPermissions::try_from_permission_profile_for_workspace_roots(
+         &PermissionProfile::workspace_write_with(
+diff --git a/codex-rs/windows-sandbox-rs/src/lib.rs b/codex-rs/windows-sandbox-rs/src/lib.rs
+index 35b1b797ff..4f8db9da27 100644
+--- a/codex-rs/windows-sandbox-rs/src/lib.rs
++++ b/codex-rs/windows-sandbox-rs/src/lib.rs
+@@ -239,6 +239,8 @@ pub use acl::ensure_allow_write_aces;
+ #[cfg(target_os = "windows")]
+ pub use acl::fetch_dacl_handle;
+ #[cfg(target_os = "windows")]
++pub use acl::grant_read_execute_aces;
++#[cfg(target_os = "windows")]
+ pub use acl::path_has_standard_user_mutation_allow;
+ #[cfg(target_os = "windows")]
+ pub use acl::path_has_trusted_system_owner;
+diff --git a/codex-rs/windows-sandbox-rs/src/winutil.rs b/codex-rs/windows-sandbox-rs/src/winutil.rs
+index b09662ae04..3cfb7d3bf9 100644
+--- a/codex-rs/windows-sandbox-rs/src/winutil.rs
++++ b/codex-rs/windows-sandbox-rs/src/winutil.rs
+@@ -6,6 +6,7 @@ use windows_sys::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
+ use windows_sys::Win32::Foundation::GetLastError;
+ use windows_sys::Win32::Foundation::HLOCAL;
+ use windows_sys::Win32::Foundation::LocalFree;
++use windows_sys::Win32::NetworkManagement::NetManagement::DNLEN;
+ use windows_sys::Win32::NetworkManagement::NetManagement::LOCALGROUP_INFO_1;
+ use windows_sys::Win32::NetworkManagement::NetManagement::NERR_Success;
+ use windows_sys::Win32::NetworkManagement::NetManagement::NERR_UserNotFound;
+@@ -13,8 +14,11 @@ use windows_sys::Win32::NetworkManagement::NetManagement::NetApiBufferFree;
+ use windows_sys::Win32::NetworkManagement::NetManagement::NetLocalGroupAdd;
+ use windows_sys::Win32::NetworkManagement::NetManagement::NetUserGetInfo;
+ use windows_sys::Win32::NetworkManagement::NetManagement::NetUserSetInfo;
++use windows_sys::Win32::NetworkManagement::NetManagement::UNLEN;
+ use windows_sys::Win32::NetworkManagement::NetManagement::USER_INFO_1;
+ use windows_sys::Win32::NetworkManagement::NetManagement::USER_INFO_1008;
++use windows_sys::Win32::Security::Authentication::Identity::GetUserNameExW;
++use windows_sys::Win32::Security::Authentication::Identity::NameSamCompatible;
+ use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+ use windows_sys::Win32::Security::Authorization::ConvertStringSidToSidW;
+ use windows_sys::Win32::Security::CopySid;
+@@ -29,6 +33,16 @@ use windows_sys::Win32::System::Diagnostics::Debug::FormatMessageW;
+ pub const SANDBOX_USERS_GROUP: &str = "CodexSandboxUsers";
+ const SANDBOX_USERS_GROUP_COMMENT: &str = "Codex sandbox internal group (managed)";
+ 
++pub(crate) fn current_account_name() -> Result<String> {
++    // Sandbox launchers can filter USERNAME, so resolve the caller from its Windows token.
++    let mut account = [0; (DNLEN + UNLEN + 2) as usize];
++    let mut length = account.len() as u32;
++    if unsafe { GetUserNameExW(NameSamCompatible, account.as_mut_ptr(), &mut length) } == 0 {
++        return Err(std::io::Error::last_os_error()).context("resolve current Windows account");
++    }
++    Ok(String::from_utf16(&account[..length as usize])?)
++}
++
+ pub fn to_wide<S: AsRef<OsStr>>(s: S) -> Vec<u16> {
+     let mut v: Vec<u16> = s.as_ref().encode_wide().collect();
+     v.push(0);

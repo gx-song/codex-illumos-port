@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${SOLARIS_SYSROOT:?SOLARIS_SYSROOT is required}"
+: "${SOLARIS_CLANG:?SOLARIS_CLANG is required}"
+: "${SOLARIS_LD:?SOLARIS_LD is required}"
+: "${SOLARIS_CLANG_TARGET:?SOLARIS_CLANG_TARGET is required}"
+: "${SOLARIS_GCC_LIBDIR:?SOLARIS_GCC_LIBDIR is required}"
+: "${SOLARIS_GCC_RUNTIME_LIBDIR:?SOLARIS_GCC_RUNTIME_LIBDIR is required}"
+: "${SOLARIS_GCC_RUNTIME_RPATH:?SOLARIS_GCC_RUNTIME_RPATH is required}"
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+target_os="${SOLARIS_TARGET_OS:-}"
+if [[ -z "${target_os}" && "${SOLARIS_RUST_TARGET:-}" == "x86_64-unknown-illumos" ]]; then
+  target_os=illumos
+fi
+
+# Cargo build scripts and proc-macros run on the build host even during a
+# cross build, and cc-rs invokes $CC for them with an explicit host
+# --target. Pass those invocations through to the real compiler untouched
+# instead of forcing the Solaris target and sysroot onto host code.
+caller_target=""
+for arg in "$@"; do
+  case "${arg}" in
+    --target=*) caller_target="${arg#--target=}" ;;
+  esac
+done
+case "${caller_target}" in
+  ""|*solaris*|*illumos*) ;;
+  *)
+    exec "${SOLARIS_CLANG}" "$@"
+    ;;
+esac
+
+linking=1
+response_input=0
+for arg in "$@"; do
+  case "${arg}" in
+    -c|-E|-S|-M|-MM|-fsyntax-only)
+      linking=0
+      break
+      ;;
+    @*) response_input=1 ;;
+  esac
+done
+
+args=(
+  "--target=${SOLARIS_CLANG_TARGET}"
+  "--sysroot=${SOLARIS_SYSROOT}"
+  -D__EXTENSIONS__
+)
+if [[ "${target_os}" == "illumos" ]]; then
+  args+=(-D__illumos__)
+fi
+if [[ "${linking}" == "1" ]]; then
+  args+=(
+    "-fuse-ld=${script_dir}/ld.lld"
+    "-Wl,--sysroot=${SOLARIS_SYSROOT}"
+    "-Wl,--dynamic-linker=/lib/amd64/ld.so.1"
+    "-Wl,-L,${SOLARIS_GCC_LIBDIR}"
+    "-Wl,-L,${SOLARIS_GCC_RUNTIME_LIBDIR}"
+    "-Wl,-L,${SOLARIS_SYSROOT}/usr/lib/amd64"
+    "-Wl,-L,${SOLARIS_SYSROOT}/lib/amd64"
+    "-Wl,-rpath,${SOLARIS_GCC_RUNTIME_RPATH}"
+  )
+  if (( $# > 1024 || response_input )); then
+    exec python3 "${script_dir}/link-from-clang-plan.py" \
+      "${SOLARIS_CLANG}" "${script_dir}/ld.lld" "${args[@]}" "$@"
+  fi
+fi
+
+exec "${SOLARIS_CLANG}" "${args[@]}" "$@"
