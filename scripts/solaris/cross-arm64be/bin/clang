@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+sysroot=${SOLARIS_ARM64BE_SYSROOT:?Set SOLARIS_ARM64BE_SYSROOT}
+compiler=${SOLARIS_CLANG:-/opt/homebrew/opt/llvm/bin/clang}
+if [[ ${0##*/} == clang++ ]]; then
+    compiler=${SOLARIS_CLANGXX:-/opt/homebrew/opt/llvm/bin/clang++}
+fi
+linker="$(dirname "$0")/ld"
+link=1
+args=()
+for arg in "$@"; do
+    case "$arg" in
+        --target=*illumos*|--target=*solaris*) continue ;;
+        -c|-E|-S|-M|-MM|-fsyntax-only|--version|-dumpmachine|-print-*) link=0 ;;
+    esac
+    args+=("$arg")
+done
+flags=(--target=aarch64_be-unknown-solaris2.11 --sysroot="$sysroot"
+       -mno-outline-atomics -D__EXTENSIONS__ -D__illumos__ -D_STDC_C99
+       "-ffile-prefix-map=${HOME}=/usr/src/build"
+       -ffile-prefix-map=/private/tmp=/usr/src/tmp
+       -ffile-prefix-map=/tmp=/usr/src/tmp)
+if [[ $link == 1 ]]; then
+    flags+=(-nostdlib -fuse-ld="$linker")
+    args+=(-lc)
+fi
+exec "$compiler" "${flags[@]}" "${args[@]}"

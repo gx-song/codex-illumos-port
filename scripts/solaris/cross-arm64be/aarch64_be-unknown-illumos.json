@@ -1,0 +1,26 @@
+{
+  "arch": "aarch64",
+  "crt-objects-fallback": "false",
+  "data-layout": "E-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+  "dynamic-linking": true,
+  "eh-frame-header": true,
+  "features": "+v8a",
+  "frame-pointer": "always",
+  "has-rpath": true,
+  "is-like-solaris": true,
+  "late-link-args": {
+    "gnu": [
+      "-lc"
+    ]
+  },
+  "limit-rdylib-exports": false,
+  "linker-flavor": "gnu",
+  "llvm-target": "aarch64_be-unknown-solaris2.11",
+  "max-atomic-width": 128,
+  "os": "illumos",
+  "target-endian": "big",
+  "target-family": [
+    "unix"
+  ],
+  "target-pointer-width": 64
+}

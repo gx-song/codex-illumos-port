@@ -1,0 +1,54 @@
+--- a/src/unix/solarish/mod.rs
++++ b/src/unix/solarish/mod.rs
+@@ -3035,7 +3035,10 @@
+ }
+ 
+ cfg_if! {
+-    if #[cfg(target_arch = "x86_64")] {
++    if #[cfg(all(target_arch = "aarch64", target_endian = "big", target_os = "illumos"))] {
++        mod aarch64;
++        pub use self::aarch64::*;
++    } else if #[cfg(target_arch = "x86_64")] {
+         mod x86_64;
+         mod x86_common;
+         pub use self::x86_64::*;
+--- /dev/null
++++ b/src/unix/solarish/aarch64.rs
+@@ -0,0 +1,37 @@
++use crate::prelude::*;
++
++pub type greg_t = c_long;
++pub type gregset_t = [greg_t; 36];
++
++s! {
++    // sys/fp.h uses upad128_t, a union aligned as C long double.
++    #[repr(align(16))]
++    pub struct fpreg_t {
++        pub words: [u32; 4],
++    }
++
++    pub struct fpregset_t {
++        pub d_fpregs: [fpreg_t; 32],
++        pub fp_cr: u32,
++        pub fp_sr: u32,
++    }
++
++    pub struct mcontext_t {
++        pub gregs: gregset_t,
++        pub fpregs: fpregset_t,
++    }
++
++    pub struct ucontext_t {
++        pub uc_flags: c_ulong,
++        pub uc_link: *mut ucontext_t,
++        pub uc_sigmask: crate::sigset_t,
++        pub uc_stack: crate::stack_t,
++        pub uc_mcontext: mcontext_t,
++    }
++}
++
++extern "C" {
++    pub fn getcontext(ucp: *mut ucontext_t) -> c_int;
++    pub fn setcontext(ucp: *const ucontext_t) -> c_int;
++    pub fn swapcontext(oucp: *mut ucontext_t, ucp: *const ucontext_t) -> c_int;
++}

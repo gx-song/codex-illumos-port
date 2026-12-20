@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+sysroot=${SOLARIS_ARM64BE_SYSROOT:?Set SOLARIS_ARM64BE_SYSROOT}
+unwind=${SOLARIS_ARM64BE_UNWIND:?Set SOLARIS_ARM64BE_UNWIND}
+crt="$sysroot/usr/lib"
+flags=(-m aarch64elfb --sysroot="$sysroot" --hash-style=sysv --eh-frame-hdr
+       --no-allow-shlib-undefined -z text -L "$crt" -L "$sysroot/lib"
+       -rpath-link "$crt:$sysroot/lib")
+args=()
+mode=executable
+startup=1
+for arg in "$@"; do
+    case "$arg" in
+        -C|-dy|-Qn|-Qy|-64) ;;
+        -nostdlib|-nostartfiles) startup=0 ;;
+        -shared|--shared|-G) mode=shared; args+=(-shared) ;;
+        -r|--relocatable) mode=relocatable; args+=(-r) ;;
+        -lc|-lpthread|-lposix4|-ldl|-lrt|-lssp) args+=(-l:libc.so.1) ;;
+        -lm) args+=(-l:libm.so.0) ;;
+        -lsocket) args+=(-l:libsocket.so.1) ;;
+        -lnsl) args+=(-l:libnsl.so.1) ;;
+        -lresolv) args+=(-l:libresolv.so.2) ;;
+        -lumem) args+=(-l:libumem.so.1) ;;
+        -lz) args+=(-l:libz.so.1) ;;
+        -lgcc_s) args+=("$unwind") ;;
+        *) args+=("$arg") ;;
+    esac
+done
+begin=()
+end=()
+runtime=()
+if [[ -n ${SOLARIS_ARM64BE_LIBGCC:-} ]]; then
+    runtime+=("$SOLARIS_ARM64BE_LIBGCC")
+fi
+if [[ $mode == executable ]]; then
+    if [[ ${CODEX_BUILD_CODE_MODE_HOST:-0} == 1 ]]; then
+        flags+=(--gc-sections)
+    fi
+    flags+=(--dynamic-linker=/lib/ld.so.1)
+    if [[ $startup == 1 ]]; then
+        begin=("$crt/crt1.o" "$crt/crti.o" "$crt/values-Xa.o")
+        end=("$crt/crtn.o")
+    fi
+fi
+repo="$(cd "$(dirname "$0")/../../../.." && pwd)"
+if [[ ! -d "$repo/codex-rs" && -d "$repo/upstream/codex-rs" ]]; then
+    repo="$repo/upstream"
+fi
+work="${SOLARIS_ARM64BE_WORK:-$repo/codex-rs/target/arm64be-work}"
+linker="${SOLARIS_LD:-$work/lld-build/bin/ld.lld}"
+if [[ ! -x "$linker" ]]; then
+    echo "Missing BE8-aware LLD at $linker. See cross-arm64be/README.md." >&2
+    exit 2
+fi
+exec "$linker" \
+    "${flags[@]}" \
+    ${begin[@]+"${begin[@]}"} \
+    ${args[@]+"${args[@]}"} \
+    ${runtime[@]+"${runtime[@]}"} \
+    ${end[@]+"${end[@]}"}

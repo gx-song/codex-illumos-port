@@ -1,6 +1,6 @@
 # Third-party licenses
 
-Codex 0.177.4+illumos.1 for illumos (`x86_64-unknown-illumos` and `aarch64-unknown-illumos`). The parent project is available under the Apache License 2.0. See `LICENSE` and the [port source](https://github.com/gx-song/codex-illumos-port/tree/main).
+Codex 0.177.4+illumos.2 for illumos (`x86_64-unknown-illumos`, `aarch64-unknown-illumos`, and `aarch64_be-unknown-illumos`). The parent project is available under the Apache License 2.0. See `LICENSE` and the [port source](https://github.com/gx-song/codex-illumos-port/tree/main).
 
 ## Bundled components
 
@@ -11,6 +11,7 @@ Codex 0.177.4+illumos.1 for illumos (`x86_64-unknown-illumos` and `aarch64-unkno
 | ICU and Unicode data | Chromium ICU revision d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738, Unicode-3.0 and additional data notices | [Chromium ICU source](https://chromium.googlesource.com/chromium/deps/icu/+/d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738), [ICU, Unicode and additional data notices](licenses/native/ICU-LICENSE) |
 | Deno ICU data crate | 0.78.0, MIT | [Published crate](https://crates.io/crates/deno_core_icudata/0.78.0), [source](https://github.com/denoland/deno_core_icudata/tree/9adfc1019ed4fce2e873c8bc7aebec09928010c8). The embedded data is covered by the ICU and Unicode notices above. |
 | ripgrep | 15.2.0, MIT OR Unlicense | [Source at the build revision](https://github.com/BurntSushi/ripgrep/tree/e89fff89ac9af12e8d4ce9d5fd07beb408ca730f), [COPYING](licenses/ripgrep/COPYING), [MIT license](licenses/ripgrep/LICENSE-MIT), [Unlicense](licenses/ripgrep/UNLICENSE) |
+| PCRE2 | 10.46 in the AArch64 big-endian ripgrep build, BSD-3-Clause WITH PCRE2-exception | [Source](https://github.com/PCRE2Project/pcre2/tree/pcre2-10.46), [license](licenses/ripgrep/PCRE2-LICENCE.md) |
 
 `licenses/native/` contains license texts for native components included with the published build. Dynamically loaded operating-system libraries are supplied by the target system.
 

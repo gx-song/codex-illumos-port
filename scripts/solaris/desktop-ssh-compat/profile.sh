@@ -7,11 +7,18 @@ case ${CODEX_REMOTE_PAYLOAD-} in
         export PATH
         ;;
     *'mv -fT -- '*'/desktop-'*'app-server proxy'*)
-        # SunOS mv lacks -T. GNU mv preserves the exact destination semantics
-        # when Desktop publishes a private Unix socket.
+        # Some SunOS versions provide -T in the native mv. Where they lack it,
+        # use GNU mv to preserve the exact destination when publishing a socket.
         if [ -x /usr/gnu/bin/mv ]; then
-            PATH="/usr/gnu/bin:$PATH"
-            export PATH
+            # This profile can be sourced by the legacy SunOS /bin/sh.
+            # shellcheck disable=SC2006
+            case `LC_ALL=C /usr/bin/mv 2>&1` in
+                *' -T '*) ;;
+                *)
+                    PATH="/usr/gnu/bin:$PATH"
+                    export PATH
+                    ;;
+            esac
         fi
         ;;
 esac

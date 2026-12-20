@@ -39,6 +39,7 @@ FORBIDDEN_LITERALS = [
     "pkgsrc" + "-dev",
     "82." + "157.",
     "39." + "96.",
+    "134." + "175.",
     "bohe" + "shui",
     "yto" + "ken",
 ]
@@ -90,6 +91,8 @@ for dirpath, dirnames, filenames in os.walk(root):
         for lineno, line in enumerate(text.splitlines(), 1):
             if rel == "scripts/solaris/PUBLISHING.md" and "user@([0-9]" in line:
                 continue
+            if rel == "scripts/solaris/vendor/arm64be/rusty-v8/README.md" and "/Users/<name>/" in line:
+                continue
             for tok in FORBIDDEN_LITERALS:
                 if tok in line:
                     violations.append(f"REPO {rel}:{lineno}: forbidden token {tok!r}")
@@ -107,6 +110,7 @@ BINARY_FORBIDDEN = [
     "pkgsrc" + "-dev",
     "82." + "157.",
     "39." + "96.",
+    "134." + "175.",
 ]
 BINARY_UNREMAPPED_TMP_RE = re.compile(r'(?<!/usr/src)(?:/private)?/tmp/(?:codex-|v8-arm64|arm64-illumos)')
 if artifacts_dir:

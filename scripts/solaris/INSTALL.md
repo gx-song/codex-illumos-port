@@ -1,13 +1,22 @@
 # Install or update a Codex illumos package
 
-Use the release archive that matches the target architecture:
-`x86_64-unknown-illumos` for 64-bit x86 and `aarch64-unknown-illumos` for
-AArch64 illumos. The archive contains one package directory with `bin/`,
+Use the release archive for your target.
+
+- `x86_64-unknown-illumos` for 64-bit x86
+- `aarch64-unknown-illumos` for little-endian AArch64
+- `aarch64_be-unknown-illumos` for big-endian AArch64
+
+On AArch64, `isainfo -n` reports the same ISA for both targets. Read the byte
+at offset 5 with `od -An -tu1 -j5 -N1 /usr/bin/true`. ELF encodes little endian
+as 1 and big endian as 2. After extraction, run
+`desktop-ssh-compat/detect-target.sh` to check the host against the manifest.
+
+The archive contains one package directory with `bin/`,
 `codex-path/`, `codex-resources/`, `codex-package.json`, licenses, and build
 provenance. Keep that directory intact: Codex locates its helper binaries and
 version metadata relative to `bin/codex`.
 
-These commands run on the illumos host. `$HOME/.local/opt` is only an example
+Run the shell commands below with `/usr/bin/ksh93`. `$HOME/.local/opt` is an example
 install location; choose a writable directory outside `CODEX_HOME`.
 
 ## Verify and extract
@@ -17,33 +26,34 @@ extracting it:
 
 ```sh
 cd "$HOME/Downloads"
-digest -a sha256 codex-<version>-<target>.tar.gz
-cat codex-<version>-<target>.tar.gz.sha256
-```
+name=codex-0.177.4+illumos.2-aarch64_be-unknown-illumos # Change to match the downloaded archive.
+archive="$PWD/$name.tar.gz"
+sha256() { openssl dgst -sha256 "$1" | awk '{print $NF}'; }
+[ "$(sha256 "$archive")" = "$(cat "$archive.sha256")" ] || exit 1
 
-The digest printed by `digest` must equal the hash in the `.sha256` file before
-continuing. Extract into the parent of the install location so the archive's
-single package directory is preserved:
-
-```sh
 mkdir -p "$HOME/.local/opt"
-tar -xzf codex-<version>-<target>.tar.gz -C "$HOME/.local/opt"
+set -o pipefail
+(cd "$HOME/.local/opt" && python3 -c '
+import gzip, shutil, sys
+with gzip.open(sys.argv[1], "rb") as archive:
+    shutil.copyfileobj(archive, sys.stdout.buffer)
+' "$archive" | tar -xf -)
 ```
 
-The archive is created in USTAR format for the native SunOS `tar`. Check the
+The extraction command works with native SunOS `tar` on images without
+`gzcat`. The archive is created in USTAR format. Check the
 extracted layout and the per-file checksums:
 
 ```sh
-package="$HOME/.local/opt/codex-<version>-<target>"
+package="$HOME/.local/opt/$name"
 ls -l "$package/bin" "$package/codex-path" "$package/codex-resources"
 cat "$package/codex-package.json"
 (cd "$package" && while read -r expected file; do
-    actual="$(digest -a sha256 "$file")"
+    actual="$(sha256 "$file")"
     [ "$actual" = "$expected" ] || { echo "checksum mismatch: $file" >&2; exit 1; }
 done < SHA256SUMS)
 ```
 
-If `digest` is unavailable, use `sha256sum` with the equivalent arguments.
 `SHA256SUMS` covers every regular file in the package except itself.
 
 ## New installation
@@ -69,9 +79,13 @@ new shells. The package directory must remain in place: Codex canonicalizes
 the executable path through the symlink to discover `bin/`, `codex-path/`, and
 `codex-resources/`.
 
-For Desktop SSH compatibility, optionally install the packaged compatibility
-scripts and source their profile as described in
-[README.md](README.md#enable-desktop-mcp-over-ssh).
+For Desktop SSH compatibility, copy the package's `desktop-ssh-compat/` to
+`$HOME/.local/share/codex/desktop-ssh-compat/` and source its `profile.sh` from
+the remote user's login profile.
+
+The manifest's `codeModeHostIncluded` field indicates whether the package
+ships the separate V8 helper. Code Mode requires a matching helper. The
+Codex CLI and app-server daemon can run directly from a package without it.
 
 ## Update an existing installation
 

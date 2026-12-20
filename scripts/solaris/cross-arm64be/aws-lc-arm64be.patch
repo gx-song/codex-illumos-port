@@ -1,0 +1,45 @@
+--- a/aws-lc/include/openssl/target.h
++++ b/aws-lc/include/openssl/target.h
+@@ -40,7 +40,7 @@
+ #define OPENSSL_X86_64
+ #elif defined(__x86) || defined(__i386) || defined(__i386__) || defined(_M_IX86)
+ #define OPENSSL_X86
+-#elif defined(__AARCH64EL__) || defined(_M_ARM64)
++#elif defined(__AARCH64EL__) || defined(__AARCH64EB__) || defined(_M_ARM64)
+ #define OPENSSL_AARCH64
+ #elif defined(__ARMEL__) || defined(_M_ARM)
+ #define OPENSSL_ARM
+--- a/builder/cc_builder.rs
++++ b/builder/cc_builder.rs
+@@ -89,6 +89,9 @@
+         ));
+     }
+ 
++    if is_no_asm() {
++        source_files.retain(|source| !source.ends_with(".S") && !source.ends_with(".asm"));
++    }
+     source_files
+ }
+ 
+--- a/aws-lc/crypto/hrss/hrss.c
++++ b/aws-lc/crypto/hrss/hrss.c
+@@ -26,7 +26,8 @@
+ #include <emmintrin.h>
+ #endif
+ 
+-#if (defined(OPENSSL_ARM) || defined(OPENSSL_AARCH64)) && defined(__ARM_NEON)
++#if (defined(OPENSSL_ARM) || defined(OPENSSL_AARCH64)) && defined(__ARM_NEON) && \
++    !defined(OPENSSL_BIG_ENDIAN)
+ #include <arm_neon.h>
+ #endif
+ 
+@@ -175,7 +176,8 @@
+ // compiler requires that |i| be a compile-time constant.)
+ #define vec_get_word(v, i) _mm_extract_epi16(v, i)
+ 
+-#elif (defined(OPENSSL_ARM) || defined(OPENSSL_AARCH64)) && defined(__ARM_NEON)
++#elif (defined(OPENSSL_ARM) || defined(OPENSSL_AARCH64)) && defined(__ARM_NEON) && \
++    !defined(OPENSSL_BIG_ENDIAN)
+ 
+ #define HRSS_HAVE_VECTOR_UNIT
+ // The Intel vector type |__m128i| is automatically aligned to a 16-byte

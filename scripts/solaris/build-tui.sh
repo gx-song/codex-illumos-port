@@ -8,6 +8,8 @@ Usage: scripts/solaris/build-tui.sh [RUST_TARGET]
 Without RUST_TARGET, builds natively for the current system.
 For x86_64-unknown-illumos or x86_64-pc-solaris cross builds, SOLARIS_SYSROOT
 must point to a matching sysroot containing /usr/include, /usr/lib, and /lib.
+For aarch64_be-unknown-illumos, see cross-arm64be/README.md for the BE sysroot
+and Rust standard library build.
 The release profile is overridden for a parallel size-optimized build:
 opt-level=z, thin LTO, parallel codegen, panic=abort, no debug info, and
 stripped symbols.
@@ -73,6 +75,9 @@ target="${1:-}"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export STABLE_GIT_COMMIT="${STABLE_GIT_COMMIT:-$(git -C "${repo_root}" rev-parse HEAD)}"
 script_dir="${repo_root}/scripts/solaris"
+if [[ "${target}" == aarch64_be-unknown-illumos ]]; then
+  exec "${script_dir}/cross-arm64be/build.sh"
+fi
 strip_tool=()
 cd "${repo_root}/codex-rs"
 

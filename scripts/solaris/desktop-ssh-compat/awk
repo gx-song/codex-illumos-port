@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/ksh93
 
 # Translate the Desktop SSH loopback check on SunOS. All other awk programs
 # still run through the native interpreter.

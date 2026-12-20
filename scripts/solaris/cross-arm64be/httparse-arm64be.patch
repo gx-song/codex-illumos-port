@@ -1,0 +1,10 @@
+--- a/build.rs
++++ b/build.rs
+@@ -42,2 +42,7 @@
+ 
++    // The AArch64 NEON parser miscomputes byte offsets on big-endian targets.
++    if var_is("CARGO_CFG_TARGET_ARCH", "aarch64") && var_is("CARGO_CFG_TARGET_ENDIAN", "big") {
++        return;
++    }
++
+     let env_disable = "CARGO_CFG_HTTPARSE_DISABLE_SIMD";

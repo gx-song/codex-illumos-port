@@ -11,12 +11,14 @@ import http.server
 import json
 import os
 from pathlib import Path
+import ssl
 import subprocess
 import tempfile
 import threading
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("binary", help="Path to the CLI binary to test")
+parser.add_argument("--tls", action="store_true", help="Use verified HTTPS on loopback")
 parser.add_argument(
     "--shell-snapshot",
     action="store_true",
@@ -89,6 +91,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 with tempfile.TemporaryDirectory(prefix="codex-upgrade-exec-") as scratch:
     root = Path(scratch)
+    scheme = "https" if options.tls else "http"
     codex_config = root / "home"
     codex_config.mkdir()
     (codex_config / "config.toml").write_text(f"""model = "gpt-5.3-codex"
@@ -101,18 +104,38 @@ connectors = false
 apps = false
 [model_providers.smoke]
 name = "Local smoke fixture"
-base_url = "http://127.0.0.1:PORT/v1"
+base_url = "{scheme}://127.0.0.1:PORT/v1"
 wire_api = "responses"
 requires_openai_auth = false
 supports_websockets = false
 """)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    if options.tls:
+        cert = root / "localhost.pem"
+        key = root / "localhost.key"
+        subprocess.run(
+            [
+                "openssl", "req", "-config", os.devnull, "-new", "-x509",
+                "-newkey", "rsa:2048",
+                "-nodes", "-days", "1", "-subj", "/CN=localhost",
+                "-addext", "subjectAltName=IP:127.0.0.1",
+                "-keyout", str(key), "-out", str(cert),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_3
+        context.load_cert_chain(cert, key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
     config = codex_config / "config.toml"
     config.write_text(config.read_text().replace("PORT", str(server.server_port)))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     environment = dict(os.environ)
     environment["CODEX_HOME"] = str(codex_config)
+    if options.tls:
+        environment["CODEX_CA_CERTIFICATE"] = str(cert)
     for key in [
         "CODEX_API_KEY",
         "OPENAI_API_KEY",
@@ -151,6 +174,7 @@ supports_websockets = false
         assert "smoke-complete" in completed.stdout, completed.stdout
         print(
             "PASS: CLI Responses round trip, shell execution, file write/read and tool output"
+            + (" over verified TLS 1.3" if options.tls else "")
         )
     finally:
         server.shutdown()

@@ -1,5 +1,5 @@
 diff --git a/.github/workflows/rust-release.yml b/.github/workflows/rust-release.yml
-index fe2f650e69..cc8e7f9ad5 100644
+index fe2f650e..cc8e7f9a 100644
 --- a/.github/workflows/rust-release.yml
 +++ b/.github/workflows/rust-release.yml
 @@ -1782,6 +1782,17 @@ jobs:
@@ -37,7 +37,7 @@ index fe2f650e69..cc8e7f9ad5 100644
    # July 31, 2025: https://github.blog/changelog/2025-07-31-npm-trusted-publishing-with-oidc-is-generally-available/
    # npm docs: https://docs.npmjs.com/trusted-publishers
 diff --git a/codex-rs/.cargo/config.toml b/codex-rs/.cargo/config.toml
-index 2de645c21e..b9178a020a 100644
+index 2de645c2..b9178a02 100644
 --- a/codex-rs/.cargo/config.toml
 +++ b/codex-rs/.cargo/config.toml
 @@ -19,3 +19,20 @@ rustflags = ["-C", "link-arg=/STACK:8388608", "-C", "link-arg=/arm64hazardfree"]
@@ -62,7 +62,7 @@ index 2de645c21e..b9178a020a 100644
 +[target.aarch64-unknown-illumos]
 +rustflags = ["-C", "link-arg=../scripts/solaris/cross-arm64/aws_lc_arm_cap.o"]
 diff --git a/codex-rs/Cargo.lock b/codex-rs/Cargo.lock
-index abceb939fe..5cf00c4d78 100644
+index abceb939..5cf00c4d 100644
 --- a/codex-rs/Cargo.lock
 +++ b/codex-rs/Cargo.lock
 @@ -295,7 +295,7 @@ checksum = "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3"
@@ -1744,7 +1744,7 @@ index abceb939fe..5cf00c4d78 100644
  name = "yansi"
  version = "1.0.1"
 diff --git a/codex-rs/app-server-daemon/Cargo.toml b/codex-rs/app-server-daemon/Cargo.toml
-index 6035f3fe65..0d61cf9a71 100644
+index 6035f3fe..0d61cf9a 100644
 --- a/codex-rs/app-server-daemon/Cargo.toml
 +++ b/codex-rs/app-server-daemon/Cargo.toml
 @@ -16,6 +16,7 @@ workspace = true
@@ -1756,7 +1756,7 @@ index 6035f3fe65..0d61cf9a71 100644
  codex-exec-server = { workspace = true }
  codex-features = { workspace = true }
 diff --git a/codex-rs/app-server-daemon/src/backend/pid.rs b/codex-rs/app-server-daemon/src/backend/pid.rs
-index 97738dd8e2..763e814160 100644
+index 97738dd8..763e8141 100644
 --- a/codex-rs/app-server-daemon/src/backend/pid.rs
 +++ b/codex-rs/app-server-daemon/src/backend/pid.rs
 @@ -23,7 +23,7 @@ use serde::Serialize;
@@ -1807,7 +1807,7 @@ index 97738dd8e2..763e814160 100644
      let output = Command::new("ps")
          .args(["-p", &pid.to_string(), "-o", "stat=", "-o", "lstart="])
 diff --git a/codex-rs/app-server-daemon/src/backend/pid_tests.rs b/codex-rs/app-server-daemon/src/backend/pid_tests.rs
-index 5deb52bb07..0ad93a2e49 100644
+index 5deb52bb..0ad93a2e 100644
 --- a/codex-rs/app-server-daemon/src/backend/pid_tests.rs
 +++ b/codex-rs/app-server-daemon/src/backend/pid_tests.rs
 @@ -813,10 +813,23 @@ async fn stale_creation_time_never_stops_reused_pid() {
@@ -1836,7 +1836,7 @@ index 5deb52bb07..0ad93a2e49 100644
              executable_identity: None,
          };
 diff --git a/codex-rs/app-server-daemon/src/lib.rs b/codex-rs/app-server-daemon/src/lib.rs
-index fecc94a8df..9dcfd806ed 100644
+index fecc94a8..9dcfd806 100644
 --- a/codex-rs/app-server-daemon/src/lib.rs
 +++ b/codex-rs/app-server-daemon/src/lib.rs
 @@ -1000,7 +1000,7 @@ impl Daemon {
@@ -1888,7 +1888,7 @@ index fecc94a8df..9dcfd806ed 100644
          }
      }
 diff --git a/codex-rs/app-server-daemon/src/manual_update.rs b/codex-rs/app-server-daemon/src/manual_update.rs
-index c0d8269bad..79830b4d34 100644
+index c0d8269b..79830b4d 100644
 --- a/codex-rs/app-server-daemon/src/manual_update.rs
 +++ b/codex-rs/app-server-daemon/src/manual_update.rs
 @@ -165,6 +165,11 @@ const UNSUPPORTED_MESSAGE: &str =
@@ -1913,7 +1913,7 @@ index c0d8269bad..79830b4d34 100644
  }
  
 diff --git a/codex-rs/app-server-daemon/src/prepare_install.rs b/codex-rs/app-server-daemon/src/prepare_install.rs
-index 31670c3140..0f740dd1b5 100644
+index 31670c31..bd8bdf6f 100644
 --- a/codex-rs/app-server-daemon/src/prepare_install.rs
 +++ b/codex-rs/app-server-daemon/src/prepare_install.rs
 @@ -75,7 +75,12 @@ pub async fn update_from_cli(
@@ -1930,7 +1930,29 @@ index 31670c3140..0f740dd1b5 100644
      }))
  }
  
-@@ -387,7 +392,8 @@ async fn prepare_from_package(
+@@ -180,7 +185,11 @@ async fn prepare_from_package(
+         metadata["target"] == target && (source_entrypoint == entrypoint || winget),
+         "the CLI package does not match this platform or executable"
+     );
+-    validate_package(source, source_entrypoint)?;
++    // illumos packages can explicitly omit the separately built V8 helper.
++    // Older manifests still require it.
++    let require_code_mode_host =
++        !cfg!(target_os = "illumos") || metadata["codeModeHostIncluded"] != false;
++    validate_package(source, source_entrypoint, require_code_mode_host)?;
+     // A local build may replace the executable while confirmation is pending.
+     let running_identity = managed_install::executable_identity(running_exe).await?;
+     if mode == InstallMode::Replace {
+@@ -300,7 +309,7 @@ async fn prepare_from_package(
+     } else {
+         digest
+     };
+-    validate_package(stage.path(), entrypoint)?;
++    validate_package(stage.path(), entrypoint, require_code_mode_host)?;
+     let binary_version =
+         managed_install::managed_codex_version(&stage.path().join(entrypoint)).await?;
+     anyhow::ensure!(
+@@ -387,7 +396,8 @@ async fn prepare_from_package(
      let release = release.canonicalize()?;
      let standalone = home.join("packages/standalone");
      let canonical_source = source.canonicalize()?;
@@ -1940,20 +1962,110 @@ index 31670c3140..0f740dd1b5 100644
          && stable
          && (standalone.join("current").canonicalize().ok().as_deref()
              != Some(canonical_source.as_path())
-@@ -616,6 +622,8 @@ fn platform_target() -> Result<&'static str> {
+@@ -568,7 +578,7 @@ fn stable_version(value: &str) -> Option<semver::Version> {
+         .then_some(version)
+ }
+ 
+-fn validate_package(root: &Path, entrypoint: &str) -> Result<()> {
++fn validate_package(root: &Path, entrypoint: &str, require_code_mode_host: bool) -> Result<()> {
+     let code_mode_host = Path::new(entrypoint).with_file_name(if cfg!(windows) {
+         "codex-code-mode-host.exe"
+     } else {
+@@ -578,13 +588,15 @@ fn validate_package(root: &Path, entrypoint: &str) -> Result<()> {
+     let mut names = vec![
+         "codex-package.json",
+         entrypoint,
+-        code_mode_host.as_ref(),
+         if cfg!(windows) {
+             "codex-path/rg.exe"
+         } else {
+             "codex-path/rg"
+         },
+     ];
++    if require_code_mode_host || root.join(code_mode_host.as_ref()).try_exists()? {
++        names.push(code_mode_host.as_ref());
++    }
+     if cfg!(windows) {
+         names.extend([
+             "codex-resources/codex-command-runner.exe",
+@@ -612,10 +624,13 @@ fn validate_package(root: &Path, entrypoint: &str) -> Result<()> {
+     Ok(())
+ }
+ 
+-fn platform_target() -> Result<&'static str> {
++pub(super) fn platform_target() -> Result<&'static str> {
      match (std::env::consts::OS, std::env::consts::ARCH) {
          ("macos", "aarch64") => Ok("aarch64-apple-darwin"),
          ("macos", "x86_64") => Ok("x86_64-apple-darwin"),
++        ("illumos", "aarch64") if cfg!(target_endian = "big") => Ok("aarch64_be-unknown-illumos"),
 +        ("illumos", "aarch64") => Ok("aarch64-unknown-illumos"),
 +        ("illumos", "x86_64") => Ok("x86_64-unknown-illumos"),
          ("linux", "aarch64") if cfg!(target_env = "gnu") => Ok("aarch64-unknown-linux-gnu"),
          ("linux", "aarch64") => Ok("aarch64-unknown-linux-musl"),
          ("linux", "x86_64") if cfg!(target_env = "gnu") => Ok("x86_64-unknown-linux-gnu"),
 diff --git a/codex-rs/app-server-daemon/src/prepare_install_tests.rs b/codex-rs/app-server-daemon/src/prepare_install_tests.rs
-index 3777abcf48..5cd3a2371e 100644
+index 3777abcf..40005a29 100644
 --- a/codex-rs/app-server-daemon/src/prepare_install_tests.rs
 +++ b/codex-rs/app-server-daemon/src/prepare_install_tests.rs
-@@ -78,8 +78,12 @@ async fn seeds_full_package() {
+@@ -52,6 +52,57 @@ fn package(root: &Path, version: &str) -> PathBuf {
+     bin
+ }
+ 
++#[cfg(all(target_os = "illumos", target_arch = "aarch64"))]
++#[tokio::test]
++async fn illumos_arm_package_requires_matching_endianness_and_can_omit_v8() {
++    let temp = tempfile::TempDir::new().expect("temp");
++    let home = temp.path().join("home");
++    let daemon = daemon(&home);
++    let settings = DaemonSettings::default();
++    let source = temp.path().join("package");
++    let bin = package(&source, "0.152.0");
++    std::fs::remove_file(source.join("bin/codex-code-mode-host")).unwrap();
++    let (target, opposite) = if cfg!(target_endian = "big") {
++        ("aarch64_be-unknown-illumos", "aarch64-unknown-illumos")
++    } else {
++        ("aarch64-unknown-illumos", "aarch64_be-unknown-illumos")
++    };
++    let write_manifest = |target: &str| {
++        std::fs::write(
++            source.join("codex-package.json"),
++            serde_json::json!({
++                "version": "0.152.0",
++                "target": target,
++                "entrypoint": "bin/codex",
++                "codeModeHostIncluded": false
++            })
++            .to_string(),
++        )
++        .unwrap();
++    };
++    let prepare = || {
++        prepare_from_package(
++            &daemon,
++            &settings,
++            InstallMode::Missing,
++            Some(&source),
++            &bin,
++            |_| Ok(true),
++        )
++    };
++    write_manifest(opposite);
++    let error = prepare().await.unwrap_err();
++    assert!(error.to_string().contains("does not match this platform"));
++    write_manifest(target);
++    assert!(prepare().await.unwrap());
++    let selected = std::fs::canonicalize(home.join("packages/app-server-daemon/current")).unwrap();
++    assert_eq!(
++        selected.file_name().unwrap().to_str().unwrap(),
++        format!("0.152.0-{target}")
++    );
++    assert!(!selected.join("bin/codex-code-mode-host").exists());
++}
++
+ #[tokio::test]
+ async fn seeds_full_package() {
+     let temp = tempfile::TempDir::new().expect("temp");
+@@ -78,10 +129,14 @@ async fn seeds_full_package() {
          b"runtime"
      );
      assert_eq!(
@@ -1966,9 +2078,12 @@ index 3777abcf48..5cd3a2371e 100644
 +            .to_string_lossy()
 +            .into_owned())
      );
-     assert!(validate_package(&selected, "bin/codex").is_ok());
+-    assert!(validate_package(&selected, "bin/codex").is_ok());
++    assert!(validate_package(&selected, "bin/codex", /*require_code_mode_host*/ true).is_ok());
  
-@@ -272,7 +276,11 @@ async fn standalone_seed_preserves_explicit_pin_or_latest_channel() {
+     let root = standalone;
+     let releases = root.join("releases").canonicalize().unwrap();
+@@ -272,7 +327,11 @@ async fn standalone_seed_preserves_explicit_pin_or_latest_channel() {
          let selected = root.join("current").canonicalize().unwrap();
          assert_eq!(
              std::fs::read_to_string(root.join("auto-update-version")).ok(),
@@ -1981,7 +2096,7 @@ index 3777abcf48..5cd3a2371e 100644
          );
      }
  }
-@@ -303,7 +311,8 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
+@@ -303,7 +362,8 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
              )
              .unwrap();
              let root = home.join("packages/standalone");
@@ -1991,7 +2106,7 @@ index 3777abcf48..5cd3a2371e 100644
              std::fs::remove_file(root.join("current")).unwrap();
              std::os::unix::fs::symlink(root.join("releases").join(name), root.join("current"))
                  .unwrap();
-@@ -313,7 +322,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
+@@ -313,7 +373,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
          }
          let initial_root = crate::managed_install::package_root(&home);
          let legacy_release = initial_root.join("current").canonicalize().unwrap();
@@ -2000,7 +2115,7 @@ index 3777abcf48..5cd3a2371e 100644
          let error = prepare_from_package(
              &daemon(&home),
              &settings,
-@@ -339,7 +348,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
+@@ -339,7 +399,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
              legacy_release
          );
          assert_eq!(
@@ -2009,7 +2124,7 @@ index 3777abcf48..5cd3a2371e 100644
              legacy_marker
          );
          let root = home.join("packages/app-server-daemon");
-@@ -399,7 +408,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
+@@ -399,7 +459,7 @@ async fn explicit_selection_requires_unchanged_cli_and_pins_all_versions() {
                      legacy_release
                  );
                  assert_eq!(
@@ -2019,7 +2134,7 @@ index 3777abcf48..5cd3a2371e 100644
                  );
              }
 diff --git a/codex-rs/app-server-daemon/src/update_loop.rs b/codex-rs/app-server-daemon/src/update_loop.rs
-index 7034cae804..24e86233de 100644
+index 7034cae8..24e86233 100644
 --- a/codex-rs/app-server-daemon/src/update_loop.rs
 +++ b/codex-rs/app-server-daemon/src/update_loop.rs
 @@ -50,6 +50,9 @@ pub(crate) async fn request_manual_update(
@@ -2032,8 +2147,23 @@ index 7034cae804..24e86233de 100644
      if daemon
          .pid_file
          .file_name()
+diff --git a/codex-rs/app-server-daemon/src/update_loop_tests.rs b/codex-rs/app-server-daemon/src/update_loop_tests.rs
+index 97c82480..5677782c 100644
+--- a/codex-rs/app-server-daemon/src/update_loop_tests.rs
++++ b/codex-rs/app-server-daemon/src/update_loop_tests.rs
+@@ -421,6 +421,10 @@ async fn cancelling_installer_stops_children_and_releases_fallback_lock() {
+ fn manual_update_daemon(home: &TempDir) -> (Daemon, String) {
+     let target = if cfg!(target_os = "macos") {
+         format!("{}-apple-darwin", std::env::consts::ARCH)
++    } else if cfg!(target_os = "illumos") {
++        crate::prepare_install::platform_target()
++            .unwrap()
++            .to_string()
+     } else {
+         format!("{}-unknown-linux-musl", std::env::consts::ARCH)
+     };
 diff --git a/codex-rs/app-server/Cargo.toml b/codex-rs/app-server/Cargo.toml
-index 911dab6f54..46894d2482 100644
+index 911dab6f..46894d24 100644
 --- a/codex-rs/app-server/Cargo.toml
 +++ b/codex-rs/app-server/Cargo.toml
 @@ -27,6 +27,7 @@ workspace = true
@@ -2045,7 +2175,7 @@ index 911dab6f54..46894d2482 100644
  anyhow = { workspace = true }
  base64 = { workspace = true }
 diff --git a/codex-rs/app-server/src/lib.rs b/codex-rs/app-server/src/lib.rs
-index 0aece23bef..53cd9b268f 100644
+index 0aece23b..53cd9b26 100644
 --- a/codex-rs/app-server/src/lib.rs
 +++ b/codex-rs/app-server/src/lib.rs
 @@ -1513,9 +1513,12 @@ fn test_user_config_file_from_env() -> Option<std::path::PathBuf> {
@@ -2063,7 +2193,7 @@ index 0aece23bef..53cd9b268f 100644
      if let Some(path) = test_user_config_file {
          let path = AbsolutePathBuf::from_absolute_path(path).map_err(|err| {
 diff --git a/codex-rs/app-server/src/startup_config.rs b/codex-rs/app-server/src/startup_config.rs
-index eaa9de8c02..8efba639c1 100644
+index eaa9de8c..8efba639 100644
 --- a/codex-rs/app-server/src/startup_config.rs
 +++ b/codex-rs/app-server/src/startup_config.rs
 @@ -57,7 +57,7 @@ pub struct StartupConfigArgs {
@@ -2085,7 +2215,7 @@ index eaa9de8c02..8efba639c1 100644
              supports_independent_speed_modes: Some(true),
              requirements: map_requirements_to_api(
 diff --git a/codex-rs/build-info/src/build_info_tests.rs b/codex-rs/build-info/src/build_info_tests.rs
-index d5420e373a..30ecdf2eca 100644
+index d5420e37..30ecdf2e 100644
 --- a/codex-rs/build-info/src/build_info_tests.rs
 +++ b/codex-rs/build-info/src/build_info_tests.rs
 @@ -10,6 +10,14 @@ use crate::build_id;
@@ -2131,7 +2261,7 @@ index d5420e373a..30ecdf2eca 100644
              target: Some(env!("CODEX_BUILD_TARGET").to_string()),
          },
 diff --git a/codex-rs/build-info/src/lib.rs b/codex-rs/build-info/src/lib.rs
-index 619918b15c..2d0dfc4b59 100644
+index 619918b1..2d0dfc4b 100644
 --- a/codex-rs/build-info/src/lib.rs
 +++ b/codex-rs/build-info/src/lib.rs
 @@ -114,8 +114,15 @@ impl BuildInfo {
@@ -2152,7 +2282,7 @@ index 619918b15c..2d0dfc4b59 100644
              target: Some(env!("CODEX_BUILD_TARGET").to_owned()),
          }
 diff --git a/codex-rs/cli/src/main.rs b/codex-rs/cli/src/main.rs
-index 9e6de17097..59e460f7d4 100644
+index 9e6de170..59e460f7 100644
 --- a/codex-rs/cli/src/main.rs
 +++ b/codex-rs/cli/src/main.rs
 @@ -39,6 +39,7 @@ use std::io::IsTerminal;
@@ -2203,7 +2333,7 @@ index 9e6de17097..59e460f7d4 100644
                          None => {
 diff --git a/codex-rs/cli/src/ssh_ready_marker.rs b/codex-rs/cli/src/ssh_ready_marker.rs
 new file mode 100644
-index 0000000000..fa38134701
+index 00000000..fa381347
 --- /dev/null
 +++ b/codex-rs/cli/src/ssh_ready_marker.rs
 @@ -0,0 +1,87 @@
@@ -2296,7 +2426,7 @@ index 0000000000..fa38134701
 +mod tests;
 diff --git a/codex-rs/cli/src/ssh_ready_marker_tests.rs b/codex-rs/cli/src/ssh_ready_marker_tests.rs
 new file mode 100644
-index 0000000000..02763747c6
+index 00000000..02763747
 --- /dev/null
 +++ b/codex-rs/cli/src/ssh_ready_marker_tests.rs
 @@ -0,0 +1,81 @@
@@ -2381,9 +2511,75 @@ index 0000000000..02763747c6
 +
 +    assert_eq!(output, marker.bytes);
 +}
+diff --git a/codex-rs/cli/tests/app_server_daemon/package.rs b/codex-rs/cli/tests/app_server_daemon/package.rs
+index 512b8fbf..f04a26ef 100644
+--- a/codex-rs/cli/tests/app_server_daemon/package.rs
++++ b/codex-rs/cli/tests/app_server_daemon/package.rs
+@@ -44,17 +44,21 @@ fn packaged_daemon_launch(action: &str, initial: InitialDaemon) -> Result<()> {
+     ] {
+         codex_utils_cargo_bin::write_executable(&package.join(helper), "runtime fixture")?;
+     }
+-    let target = format!(
+-        "{}-{}",
+-        std::env::consts::ARCH,
+-        if cfg!(target_os = "macos") {
+-            "apple-darwin"
+-        } else if cfg!(target_env = "gnu") {
+-            "unknown-linux-gnu"
+-        } else {
+-            "unknown-linux-musl"
+-        }
+-    );
++    let target = if cfg!(target_os = "illumos") {
++        support::illumos_target()
++    } else {
++        format!(
++            "{}-{}",
++            std::env::consts::ARCH,
++            if cfg!(target_os = "macos") {
++                "apple-darwin"
++            } else if cfg!(target_env = "gnu") {
++                "unknown-linux-gnu"
++            } else {
++                "unknown-linux-musl"
++            }
++        )
++    };
+     std::fs::write(
+         package.join("codex-package.json"),
+         serde_json::to_vec(&serde_json::json!({
+diff --git a/codex-rs/cli/tests/app_server_daemon/support.rs b/codex-rs/cli/tests/app_server_daemon/support.rs
+index 5a2a0d51..bf820fdf 100644
+--- a/codex-rs/cli/tests/app_server_daemon/support.rs
++++ b/codex-rs/cli/tests/app_server_daemon/support.rs
+@@ -20,6 +20,15 @@ pub(super) struct TestDaemon {
+     pub(super) unmanaged: Option<Child>,
+ }
+ 
++pub(super) fn illumos_target() -> String {
++    let arch = if cfg!(all(target_arch = "aarch64", target_endian = "big")) {
++        "aarch64_be"
++    } else {
++        std::env::consts::ARCH
++    };
++    format!("{arch}-unknown-illumos")
++}
++
+ impl TestDaemon {
+     pub(super) fn new() -> Result<Self> {
+         let home = tempfile::Builder::new().tempdir_in("/tmp")?;
+@@ -27,6 +36,8 @@ impl TestDaemon {
+         let codex_source = std::fs::canonicalize(&codex)?;
+         let target = if cfg!(target_os = "macos") {
+             format!("{}-apple-darwin", std::env::consts::ARCH)
++        } else if cfg!(target_os = "illumos") {
++            illumos_target()
+         } else {
+             format!("{}-unknown-linux-musl", std::env::consts::ARCH)
+         };
 diff --git a/codex-rs/cli/tests/version.rs b/codex-rs/cli/tests/version.rs
 new file mode 100644
-index 0000000000..326f66bead
+index 00000000..326f66be
 --- /dev/null
 +++ b/codex-rs/cli/tests/version.rs
 @@ -0,0 +1,98 @@
@@ -2486,7 +2682,7 @@ index 0000000000..326f66bead
 +    Ok(())
 +}
 diff --git a/codex-rs/code-mode-protocol/build.rs b/codex-rs/code-mode-protocol/build.rs
-index d8d8bbff32..dcddc7c216 100644
+index d8d8bbff..dcddc7c2 100644
 --- a/codex-rs/code-mode-protocol/build.rs
 +++ b/codex-rs/code-mode-protocol/build.rs
 @@ -5,7 +5,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -2509,7 +2705,7 @@ index d8d8bbff32..dcddc7c216 100644
  
      tonic_prost_build::configure()
 diff --git a/codex-rs/code-mode-runtime/Cargo.toml b/codex-rs/code-mode-runtime/Cargo.toml
-index f1fed308ac..eaa67286f9 100644
+index f1fed308..eaa67286 100644
 --- a/codex-rs/code-mode-runtime/Cargo.toml
 +++ b/codex-rs/code-mode-runtime/Cargo.toml
 @@ -12,6 +12,15 @@ path = "src/lib.rs"
@@ -2537,11 +2733,34 @@ index f1fed308ac..eaa67286f9 100644
  
  [dev-dependencies]
  pretty_assertions = { workspace = true }
+diff --git a/codex-rs/code-mode-runtime/src/runtime/globals.rs b/codex-rs/code-mode-runtime/src/runtime/globals.rs
+index b565b0c4..65132a65 100644
+--- a/codex-rs/code-mode-runtime/src/runtime/globals.rs
++++ b/codex-rs/code-mode-runtime/src/runtime/globals.rs
+@@ -26,7 +26,9 @@ pub(super) fn install_globals(
+     delete_global(scope, global, "console")?;
+     delete_global(scope, global, "Atomics")?;
+     delete_global(scope, global, "SharedArrayBuffer")?;
+-    delete_global(scope, global, "WebAssembly")?;
++    if !crate::v8_init::ILLUMOS_BE_V8 {
++        delete_global(scope, global, "WebAssembly")?;
++    }
+ 
+     let clear_timeout = helper_function(scope, "clearTimeout", clear_timeout_callback)?;
+     let set_timeout = helper_function(scope, "setTimeout", set_timeout_callback)?;
 diff --git a/codex-rs/code-mode-runtime/src/runtime/mod.rs b/codex-rs/code-mode-runtime/src/runtime/mod.rs
-index 48332c06b3..4c774d3d24 100644
+index 48332c06..0bb95b8b 100644
 --- a/codex-rs/code-mode-runtime/src/runtime/mod.rs
 +++ b/codex-rs/code-mode-runtime/src/runtime/mod.rs
-@@ -185,7 +185,11 @@ fn run_runtime(
+@@ -43,6 +43,7 @@ pub(crate) enum RuntimeCommand {
+         id: u64,
+     },
+     ObservePendingFrontier,
++    PumpV8,
+     Terminate,
+ }
+ 
+@@ -185,7 +186,11 @@ fn run_runtime(
      isolate_handle_tx: std_mpsc::SyncSender<v8::IsolateHandle>,
      runtime_command_tx: std_mpsc::Sender<RuntimeCommand>,
  ) {
@@ -2554,7 +2773,54 @@ index 48332c06b3..4c774d3d24 100644
      let isolate_handle = isolate.thread_safe_handle();
      if isolate_handle_tx.send(isolate_handle).is_err() {
          return;
-@@ -361,7 +365,11 @@ mod tests {
+@@ -235,7 +240,7 @@ fn run_runtime(
+ 
+     let mut pending_promise = pending_promise;
+     while let Some(command) =
+-        next_runtime_command(&event_tx, &command_rx, &control_rx, pending_mode)
++        next_runtime_command(scope, &event_tx, &command_rx, &control_rx, pending_mode)
+     {
+         match command {
+             RuntimeCommand::Terminate => break,
+@@ -262,6 +267,13 @@ fn run_runtime(
+                 }
+             }
+             RuntimeCommand::ObservePendingFrontier => {}
++            RuntimeCommand::PumpV8 => {
++                v8::Platform::pump_message_loop(
++                    &v8::V8::get_current_platform(),
++                    scope,
++                    /*wait_for_work*/ true,
++                );
++            }
+         }
+ 
+         scope.perform_microtask_checkpoint();
+@@ -283,6 +295,7 @@ fn run_runtime(
+ }
+ 
+ fn next_runtime_command(
++    isolate: &v8::Isolate,
+     event_tx: &RuntimeEventSender,
+     command_rx: &std_mpsc::Receiver<RuntimeCommand>,
+     control_rx: &std_mpsc::Receiver<RuntimeControlCommand>,
+@@ -295,6 +308,15 @@ fn next_runtime_command(
+             Err(std_mpsc::TryRecvError::Empty) => {}
+         }
+ 
++        // Async Wasm compilation posts its completion to the isolate, not
++        // command_rx. Pump one task before parking, then recheck commands.
++        if crate::v8_init::ILLUMOS_BE_V8
++            && !isolate.is_execution_terminating()
++            && isolate.has_pending_background_tasks()
++        {
++            return Some(RuntimeCommand::PumpV8);
++        }
++
+         let _ = event_tx.blocking_send(RuntimeEvent::Pending);
+         match pending_mode {
+             #[cfg(test)]
+@@ -361,7 +383,11 @@ mod tests {
          }
      }
  
@@ -2567,10 +2833,42 @@ index 48332c06b3..4c774d3d24 100644
          unsafe extern "C" {
              fn v8__V8__IsSandboxEnabled() -> bool;
 diff --git a/codex-rs/code-mode-runtime/src/v8_init.rs b/codex-rs/code-mode-runtime/src/v8_init.rs
-index 769ab262dd..62e36175da 100644
+index 769ab262..4b901de9 100644
 --- a/codex-rs/code-mode-runtime/src/v8_init.rs
 +++ b/codex-rs/code-mode-runtime/src/v8_init.rs
-@@ -51,7 +51,17 @@ fn initialize_v8_with_mode(jit_mode: V8JitMode) -> Result<V8Initialization, Stri
+@@ -1,5 +1,13 @@
+ use std::sync::OnceLock;
+ 
++// This archive embeds icudtb.dat and includes the mixed-kind sort fix in
++// both Maglev and TurboFan. Other targets still need the workarounds below.
++pub(crate) const ILLUMOS_BE_V8: bool = cfg!(all(
++    target_os = "illumos",
++    target_arch = "aarch64",
++    target_endian = "big"
++));
++
+ /// Controls whether V8 may generate executable code at runtime.
+ #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+ pub enum V8JitMode {
+@@ -40,18 +48,28 @@ pub(crate) fn ensure_v8_initialized() -> Result<(), String> {
+ }
+ 
+ fn initialize_v8_with_mode(jit_mode: V8JitMode) -> Result<V8Initialization, String> {
+-    v8::icu::set_common_data_78(deno_core_icudata::ICU_DATA)
+-        .map_err(|error_code| format!("failed to initialize ICU data: {error_code}"))?;
+-    // The pinned V8 can inline Array.prototype.sort with incompatible element kinds.
+-    // Disable the affected paths in TurboFan and the Maglev/Turbolev frontend until
+-    // our V8 artifacts include the upstream fix for mixed-element sorting:
+-    // https://github.com/v8/v8/commit/e0562d87ad9c17042b581582c99237d798572e67
+-    v8::V8::set_flags_from_string("--no-maglev --no-turbolev --no-turbo-inline-array-builtins");
++    if !ILLUMOS_BE_V8 {
++        v8::icu::set_common_data_78(deno_core_icudata::ICU_DATA)
++            .map_err(|error_code| format!("failed to initialize ICU data: {error_code}"))?;
++        // Disable inlining Array.prototype.sort with incompatible element kinds.
++        // https://github.com/v8/v8/commit/e0562d87ad9c17042b581582c99237d798572e67
++        v8::V8::set_flags_from_string("--no-maglev --no-turbolev --no-turbo-inline-array-builtins");
++    }
+     match jit_mode {
          V8JitMode::Enabled => {}
          V8JitMode::Disabled => v8::V8::set_flags_from_string("--jitless"),
      }
@@ -2590,7 +2888,7 @@ index 769ab262dd..62e36175da 100644
      v8::V8::initialize();
      Ok(V8Initialization {
 diff --git a/codex-rs/code-mode/src/lib.rs b/codex-rs/code-mode/src/lib.rs
-index e052384e39..9464391f86 100644
+index e052384e..9464391f 100644
 --- a/codex-rs/code-mode/src/lib.rs
 +++ b/codex-rs/code-mode/src/lib.rs
 @@ -2,8 +2,31 @@ mod disabled;
@@ -2627,7 +2925,7 @@ index e052384e39..9464391f86 100644
 +}
 diff --git a/codex-rs/code-mode/src/remote_session/connection.rs b/codex-rs/code-mode/src/remote_session/connection.rs
 new file mode 100644
-index 0000000000..2b58b45067
+index 00000000..2b58b450
 --- /dev/null
 +++ b/codex-rs/code-mode/src/remote_session/connection.rs
 @@ -0,0 +1,643 @@
@@ -3275,7 +3573,7 @@ index 0000000000..2b58b45067
 +    let _ = child.wait().await;
 +}
 diff --git a/codex-rs/config/src/host_name.rs b/codex-rs/config/src/host_name.rs
-index 7f92bfcd53..f100c4c49d 100644
+index 7f92bfcd..f100c4c4 100644
 --- a/codex-rs/config/src/host_name.rs
 +++ b/codex-rs/config/src/host_name.rs
 @@ -8,6 +8,11 @@ use winapi_util::sysinfo::ComputerNameKind;
@@ -3300,7 +3598,7 @@ index 7f92bfcd53..f100c4c49d 100644
      };
  
 diff --git a/codex-rs/core/src/code_mode_host.rs b/codex-rs/core/src/code_mode_host.rs
-index 13ebf1dbb1..51de8bbf88 100644
+index 13ebf1db..51de8bbf 100644
 --- a/codex-rs/core/src/code_mode_host.rs
 +++ b/codex-rs/core/src/code_mode_host.rs
 @@ -28,7 +28,7 @@ use codex_code_mode::CodeModeSessionProviderFuture;
@@ -3322,7 +3620,7 @@ index 13ebf1dbb1..51de8bbf88 100644
          let stdin = child
              .stdin
 diff --git a/codex-rs/core/src/tools/handlers/unified_exec/preparation.rs b/codex-rs/core/src/tools/handlers/unified_exec/preparation.rs
-index 5982056702..985a131814 100644
+index 59820567..985a1318 100644
 --- a/codex-rs/core/src/tools/handlers/unified_exec/preparation.rs
 +++ b/codex-rs/core/src/tools/handlers/unified_exec/preparation.rs
 @@ -74,7 +74,7 @@ impl PreparedExecCommand {
@@ -3335,7 +3633,7 @@ index 5982056702..985a131814 100644
              None => DangerousCommandPlatform::host(),
          };
 diff --git a/codex-rs/exec-server/src/shell_snapshot_process.rs b/codex-rs/exec-server/src/shell_snapshot_process.rs
-index 095444fa2c..830641b642 100644
+index 095444fa..830641b6 100644
 --- a/codex-rs/exec-server/src/shell_snapshot_process.rs
 +++ b/codex-rs/exec-server/src/shell_snapshot_process.rs
 @@ -51,7 +51,7 @@ impl SnapshotCapture {
@@ -3348,7 +3646,7 @@ index 095444fa2c..830641b642 100644
                          libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
                      )
 diff --git a/codex-rs/login/Cargo.toml b/codex-rs/login/Cargo.toml
-index 03ee83418d..f10095ffa9 100644
+index 03ee8341..f10095ff 100644
 --- a/codex-rs/login/Cargo.toml
 +++ b/codex-rs/login/Cargo.toml
 @@ -13,6 +13,7 @@ anyhow = { workspace = true }
@@ -3369,7 +3667,7 @@ index 03ee83418d..f10095ffa9 100644
  
  [target.'cfg(windows)'.dependencies]
 diff --git a/codex-rs/login/src/auth/default_client.rs b/codex-rs/login/src/auth/default_client.rs
-index 9d8af7f09a..284223f1ab 100644
+index 9d8af7f0..284223f1 100644
 --- a/codex-rs/login/src/auth/default_client.rs
 +++ b/codex-rs/login/src/auth/default_client.rs
 @@ -153,7 +153,7 @@ pub fn get_codex_user_agent() -> String {
@@ -3382,7 +3680,7 @@ index 9d8af7f09a..284223f1ab 100644
      let originator = originator();
      let prefix = format!(
 diff --git a/codex-rs/login/src/auth/default_client_tests.rs b/codex-rs/login/src/auth/default_client_tests.rs
-index 5adbe75fed..9f2682268f 100644
+index 5adbe75f..9f268226 100644
 --- a/codex-rs/login/src/auth/default_client_tests.rs
 +++ b/codex-rs/login/src/auth/default_client_tests.rs
 @@ -349,8 +349,9 @@ fn test_macos() {
@@ -3397,7 +3695,7 @@ index 5adbe75fed..9f2682268f 100644
      .unwrap();
      assert!(re.is_match(&user_agent));
 diff --git a/codex-rs/login/src/oauth_session_login.rs b/codex-rs/login/src/oauth_session_login.rs
-index 8bc302a6a8..bc009c1eb4 100644
+index 8bc302a6..bc009c1e 100644
 --- a/codex-rs/login/src/oauth_session_login.rs
 +++ b/codex-rs/login/src/oauth_session_login.rs
 @@ -616,6 +616,7 @@ impl Drop for LoginStatusGuard<'_> {
@@ -3409,7 +3707,7 @@ index 8bc302a6a8..bc009c1eb4 100644
          eprintln!("Browser launch failed; open the URL above manually.");
      }
 diff --git a/codex-rs/login/src/server.rs b/codex-rs/login/src/server.rs
-index 98295d8cf8..7deac966a0 100644
+index 98295d8c..7deac966 100644
 --- a/codex-rs/login/src/server.rs
 +++ b/codex-rs/login/src/server.rs
 @@ -205,6 +205,7 @@ pub fn run_login_server(opts: ServerOptions) -> io::Result<LoginServer> {
@@ -3421,7 +3719,7 @@ index 98295d8cf8..7deac966a0 100644
          let _ = webbrowser::open(&auth_url);
      }
 diff --git a/codex-rs/mxc-sandbox/Cargo.toml b/codex-rs/mxc-sandbox/Cargo.toml
-index 40515af6b9..239f1f9fd1 100644
+index 40515af6..239f1f9f 100644
 --- a/codex-rs/mxc-sandbox/Cargo.toml
 +++ b/codex-rs/mxc-sandbox/Cargo.toml
 @@ -21,12 +21,12 @@ codex-protocol = { workspace = true }
@@ -3446,7 +3744,7 @@ index 40515af6b9..239f1f9fd1 100644
  pretty_assertions = { workspace = true }
  tempfile = { workspace = true }
 diff --git a/codex-rs/process-hardening/src/lib.rs b/codex-rs/process-hardening/src/lib.rs
-index f500e15d41..5e4f797377 100644
+index f500e15d..5e4f7973 100644
 --- a/codex-rs/process-hardening/src/lib.rs
 +++ b/codex-rs/process-hardening/src/lib.rs
 @@ -16,9 +16,13 @@ pub fn pre_main_hardening() {
@@ -3502,7 +3800,7 @@ index f500e15d41..5e4f797377 100644
  
      remove_env_vars_with_prefix(b"LD_");
 diff --git a/codex-rs/rmcp-client/Cargo.toml b/codex-rs/rmcp-client/Cargo.toml
-index e349c8a1cf..144b59634e 100644
+index e349c8a1..144b5963 100644
 --- a/codex-rs/rmcp-client/Cargo.toml
 +++ b/codex-rs/rmcp-client/Cargo.toml
 @@ -68,7 +68,6 @@ tokio-util = { workspace = true, features = ["rt"] }
@@ -3524,7 +3822,7 @@ index e349c8a1cf..144b59634e 100644
  # cannot resolve those nested module paths and otherwise reports the linked files as unlinked.
  [package.metadata.cargo-shear]
 diff --git a/codex-rs/rmcp-client/src/perform_oauth_login.rs b/codex-rs/rmcp-client/src/perform_oauth_login.rs
-index 5cff528666..bf9e9617d4 100644
+index 5cff5286..bf9e9617 100644
 --- a/codex-rs/rmcp-client/src/perform_oauth_login.rs
 +++ b/codex-rs/rmcp-client/src/perform_oauth_login.rs
 @@ -164,6 +164,29 @@ pub async fn perform_oauth_login_silent(
@@ -3566,7 +3864,7 @@ index 5cff528666..bf9e9617d4 100644
                  if !emit_browser_url {
                      eprintln!(
 diff --git a/codex-rs/tui/Cargo.toml b/codex-rs/tui/Cargo.toml
-index b31c757135..1738ec4525 100644
+index b31c7571..1738ec45 100644
 --- a/codex-rs/tui/Cargo.toml
 +++ b/codex-rs/tui/Cargo.toml
 @@ -30,6 +30,7 @@ cap-fs-ext = "3.4.6"
@@ -3625,7 +3923,7 @@ index b31c757135..1738ec4525 100644
  
  
 diff --git a/codex-rs/tui/src/app/history_ui.rs b/codex-rs/tui/src/app/history_ui.rs
-index 725751dc51..9ea8a74fe9 100644
+index 725751dc..9ea8a74f 100644
 --- a/codex-rs/tui/src/app/history_ui.rs
 +++ b/codex-rs/tui/src/app/history_ui.rs
 @@ -144,7 +144,7 @@ impl App {
@@ -3655,7 +3953,7 @@ index 725751dc51..9ea8a74fe9 100644
      format!(
          "Failed to open this session in the Desktop app: {err}. Install or launch the Desktop app and try again."
 diff --git a/codex-rs/tui/src/app/owned_transcript_tests.rs b/codex-rs/tui/src/app/owned_transcript_tests.rs
-index ea007f5eec..0676d387e2 100644
+index ea007f5e..0676d387 100644
 --- a/codex-rs/tui/src/app/owned_transcript_tests.rs
 +++ b/codex-rs/tui/src/app/owned_transcript_tests.rs
 @@ -956,6 +956,85 @@ async fn owned_details_escape_interrupts_work_without_starting_backtrack() -> Re
@@ -3775,7 +4073,7 @@ index ea007f5eec..0676d387e2 100644
          }
      }
 diff --git a/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__tests__fullscreen_composer_right_click_copy.snap b/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__tests__fullscreen_composer_right_click_copy.snap
-index ef78c11d19..c33ac8a4d0 100644
+index ef78c11d..c33ac8a4 100644
 --- a/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__tests__fullscreen_composer_right_click_copy.snap
 +++ b/codex-rs/tui/src/app/snapshots/codex_tui__app__owned_transcript__tests__fullscreen_composer_right_click_copy.snap
 @@ -2,42 +2,6 @@
@@ -3822,7 +4120,7 @@ index ef78c11d19..c33ac8a4d0 100644
  hello world
  ^^^^^······
 diff --git a/codex-rs/tui/src/app/tests/transcript_selection.rs b/codex-rs/tui/src/app/tests/transcript_selection.rs
-index f9725ad389..9bd03f91a6 100644
+index f9725ad3..9bd03f91 100644
 --- a/codex-rs/tui/src/app/tests/transcript_selection.rs
 +++ b/codex-rs/tui/src/app/tests/transcript_selection.rs
 @@ -140,7 +140,6 @@ async fn offline_selection_reserves_keys_and_preserves_draft_and_backtrack_state
@@ -3834,7 +4132,7 @@ index f9725ad389..9bd03f91a6 100644
          KeyCode::Right.into(),
          KeyCode::Left.into(),
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs b/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs
-index e706fec343..feb45a95eb 100644
+index e706fec3..feb45a95 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer/mouse.rs
 @@ -61,8 +61,7 @@ impl ChatComposer {
@@ -3848,7 +4146,7 @@ index e706fec343..feb45a95eb 100644
                          && self.draft.textarea.contains_mouse(*mouse));
          if !copy_requested
 diff --git a/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs b/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
-index 8207ecc24b..e1ae9fe05c 100644
+index 8207ecc2..e1ae9fe0 100644
 --- a/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
 +++ b/codex-rs/tui/src/bottom_pane/chat_composer/mouse_tests.rs
 @@ -227,7 +227,8 @@ fn right_click_copy_uses_the_refreshed_editor_bounds() {
@@ -3862,7 +4160,7 @@ index 8207ecc24b..e1ae9fe05c 100644
      assert_eq!(
          composer.finish_copy(&(2, Ok(CopyStatus::Confirmed)), /*current*/ true),
 diff --git a/codex-rs/tui/src/clipboard_copy.rs b/codex-rs/tui/src/clipboard_copy.rs
-index 9b018482b8..193b4e40c4 100644
+index 9b018482..193b4e40 100644
 --- a/codex-rs/tui/src/clipboard_copy.rs
 +++ b/codex-rs/tui/src/clipboard_copy.rs
 @@ -109,7 +109,7 @@ fn copy_to_clipboard(
@@ -3896,7 +4194,7 @@ index 9b018482b8..193b4e40c4 100644
      mut clipboard: arboard::Clipboard,
      text: &str,
 diff --git a/codex-rs/tui/src/clipboard_copy/wsl.rs b/codex-rs/tui/src/clipboard_copy/wsl.rs
-index bce25d6a7f..080d8dc5fd 100644
+index bce25d6a..080d8dc5 100644
 --- a/codex-rs/tui/src/clipboard_copy/wsl.rs
 +++ b/codex-rs/tui/src/clipboard_copy/wsl.rs
 @@ -192,7 +192,12 @@ fn read_only_setup<T: Send + 'static>(
@@ -3914,7 +4212,7 @@ index bce25d6a7f..080d8dc5fd 100644
      Err("WSL native clipboard unavailable on this platform".into())
  }
 diff --git a/codex-rs/tui/src/clipboard_paste.rs b/codex-rs/tui/src/clipboard_paste.rs
-index 64845eb133..693750aac0 100644
+index 64845eb1..693750aa 100644
 --- a/codex-rs/tui/src/clipboard_paste.rs
 +++ b/codex-rs/tui/src/clipboard_paste.rs
 @@ -168,7 +168,7 @@ impl EncodedImageFormat {
@@ -3951,7 +4249,7 @@ index 64845eb133..693750aac0 100644
  }
  
 diff --git a/codex-rs/tui/src/clipboard_paste/text.rs b/codex-rs/tui/src/clipboard_paste/text.rs
-index be02ee90bb..cf38b1568e 100644
+index be02ee90..cf38b156 100644
 --- a/codex-rs/tui/src/clipboard_paste/text.rs
 +++ b/codex-rs/tui/src/clipboard_paste/text.rs
 @@ -69,21 +69,21 @@ pub(crate) fn reader() -> impl FnMut(Instant) -> Result<String, String> {
@@ -3980,7 +4278,7 @@ index be02ee90bb..cf38b1568e 100644
      result: Result<String, arboard::Error>,
      deadline: Instant,
 diff --git a/codex-rs/tui/src/device_login.rs b/codex-rs/tui/src/device_login.rs
-index f710cf1bca..7fc4a37c4d 100644
+index f710cf1b..7fc4a37c 100644
 --- a/codex-rs/tui/src/device_login.rs
 +++ b/codex-rs/tui/src/device_login.rs
 @@ -18,6 +18,12 @@ use codex_app_server_protocol::ThreadStatus;
@@ -4005,7 +4303,7 @@ index f710cf1bca..7fc4a37c4d 100644
              }),
              present: |prompt| {
 diff --git a/codex-rs/tui/src/ide_context/ipc.rs b/codex-rs/tui/src/ide_context/ipc.rs
-index 5fd76e0d17..0aeb51846f 100644
+index 5fd76e0d..0aeb5184 100644
 --- a/codex-rs/tui/src/ide_context/ipc.rs
 +++ b/codex-rs/tui/src/ide_context/ipc.rs
 @@ -610,6 +610,26 @@ fn validate_unix_peer_owner(stream: &std::os::unix::net::UnixStream) -> std::io:
@@ -4047,7 +4345,7 @@ index 5fd76e0d17..0aeb51846f 100644
  ))]
  fn validate_unix_peer_owner(_stream: &std::os::unix::net::UnixStream) -> std::io::Result<()> {
 diff --git a/codex-rs/tui/src/lib.rs b/codex-rs/tui/src/lib.rs
-index c62cd8f6c1..aa925a8eb4 100644
+index c62cd8f6..aa925a8e 100644
 --- a/codex-rs/tui/src/lib.rs
 +++ b/codex-rs/tui/src/lib.rs
 @@ -1262,7 +1262,9 @@ async fn run_ratatui_app(
@@ -4075,7 +4373,7 @@ index c62cd8f6c1..aa925a8eb4 100644
  
 diff --git a/codex-rs/tui/src/main_tests.rs b/codex-rs/tui/src/main_tests.rs
 new file mode 100644
-index 0000000000..e3338bed43
+index 00000000..e3338bed
 --- /dev/null
 +++ b/codex-rs/tui/src/main_tests.rs
 @@ -0,0 +1,136 @@
@@ -4216,7 +4514,7 @@ index 0000000000..e3338bed43
 +    assert!(output.contains("resume"));
 +}
 diff --git a/codex-rs/tui/src/onboarding/auth.rs b/codex-rs/tui/src/onboarding/auth.rs
-index ecd87a72db..311af45b87 100644
+index ecd87a72..311af45b 100644
 --- a/codex-rs/tui/src/onboarding/auth.rs
 +++ b/codex-rs/tui/src/onboarding/auth.rs
 @@ -1128,7 +1128,7 @@ impl AuthModeWidget {
@@ -4248,7 +4546,7 @@ index ecd87a72db..311af45b87 100644
  mod tests {
      use super::*;
 diff --git a/codex-rs/tui/src/onboarding/gateway_login.rs b/codex-rs/tui/src/onboarding/gateway_login.rs
-index cea92c3438..51369e6a4f 100644
+index cea92c34..51369e6a 100644
 --- a/codex-rs/tui/src/onboarding/gateway_login.rs
 +++ b/codex-rs/tui/src/onboarding/gateway_login.rs
 @@ -185,7 +185,7 @@ impl AuthModeWidget {
@@ -4261,7 +4559,7 @@ index cea92c3438..51369e6a4f 100644
          }
      }
 diff --git a/codex-rs/tui/src/pager_overlay/transcript.rs b/codex-rs/tui/src/pager_overlay/transcript.rs
-index bf23602702..c285286d3e 100644
+index bf236027..c285286d 100644
 --- a/codex-rs/tui/src/pager_overlay/transcript.rs
 +++ b/codex-rs/tui/src/pager_overlay/transcript.rs
 @@ -733,10 +733,21 @@ impl TranscriptOverlay {
@@ -4291,7 +4589,7 @@ index bf23602702..c285286d3e 100644
          }
      }
 diff --git a/codex-rs/tui/src/pager_overlay/transcript_tests.rs b/codex-rs/tui/src/pager_overlay/transcript_tests.rs
-index 6703389024..779b4b2ed2 100644
+index 67033890..779b4b2e 100644
 --- a/codex-rs/tui/src/pager_overlay/transcript_tests.rs
 +++ b/codex-rs/tui/src/pager_overlay/transcript_tests.rs
 @@ -608,6 +608,48 @@ fn transcript_overlay_preserves_semantic_web_links() {
@@ -4344,7 +4642,7 @@ index 6703389024..779b4b2ed2 100644
  fn transcript_overlay_preserves_live_tail_when_prepending_history() {
      let mut overlay = transcript_overlay(vec![Arc::new(TestCell {
 diff --git a/codex-rs/tui/src/startup_presentation_tests.rs b/codex-rs/tui/src/startup_presentation_tests.rs
-index 127c3bcd93..e2419eb5f0 100644
+index 127c3bcd..e2419eb5 100644
 --- a/codex-rs/tui/src/startup_presentation_tests.rs
 +++ b/codex-rs/tui/src/startup_presentation_tests.rs
 @@ -53,14 +53,24 @@ async fn selected_profile_controls_submit_before_the_first_frame() -> anyhow::Re
@@ -4398,7 +4696,7 @@ index 127c3bcd93..e2419eb5f0 100644
          ),
          (
 diff --git a/codex-rs/tui/src/text_selection.rs b/codex-rs/tui/src/text_selection.rs
-index b2fbfb1073..594c84b94f 100644
+index b2fbfb10..594c84b9 100644
 --- a/codex-rs/tui/src/text_selection.rs
 +++ b/codex-rs/tui/src/text_selection.rs
 @@ -66,13 +66,14 @@ pub(crate) fn click_count(
@@ -4418,7 +4716,7 @@ index b2fbfb1073..594c84b94f 100644
              || (code == KeyCode::Insert && modifiers == KeyModifiers::CONTROL))
  }
 diff --git a/codex-rs/tui/src/transcript_view/footer.rs b/codex-rs/tui/src/transcript_view/footer.rs
-index 9c8ba5d670..e89233920d 100644
+index 9c8ba5d6..e8923392 100644
 --- a/codex-rs/tui/src/transcript_view/footer.rs
 +++ b/codex-rs/tui/src/transcript_view/footer.rs
 @@ -135,10 +135,7 @@ impl TranscriptView {
@@ -4445,7 +4743,7 @@ index 9c8ba5d670..e89233920d 100644
              "enter copy+↓ · esc",
              "esc clear",
 diff --git a/codex-rs/tui/src/transcript_view/footer_tests.rs b/codex-rs/tui/src/transcript_view/footer_tests.rs
-index ed5605c3a5..21f6da6a83 100644
+index ed5605c3..21f6da6a 100644
 --- a/codex-rs/tui/src/transcript_view/footer_tests.rs
 +++ b/codex-rs/tui/src/transcript_view/footer_tests.rs
 @@ -102,14 +102,14 @@ fn selection_at_bottom_restores_footer_without_resuming_following() {
@@ -4503,7 +4801,7 @@ index ed5605c3a5..21f6da6a83 100644
          ),
      );
 diff --git a/codex-rs/tui/src/transcript_view/input.rs b/codex-rs/tui/src/transcript_view/input.rs
-index 1016077ec4..ec5e42b165 100644
+index 1016077e..ec5e42b1 100644
 --- a/codex-rs/tui/src/transcript_view/input.rs
 +++ b/codex-rs/tui/src/transcript_view/input.rs
 @@ -260,6 +260,13 @@ impl TranscriptView {
@@ -4534,7 +4832,7 @@ index 1016077ec4..ec5e42b165 100644
              return Some(action);
          }
 diff --git a/codex-rs/tui/src/transcript_view/prompt_header_tests.rs b/codex-rs/tui/src/transcript_view/prompt_header_tests.rs
-index dbef394f6a..016713d769 100644
+index dbef394f..016713d7 100644
 --- a/codex-rs/tui/src/transcript_view/prompt_header_tests.rs
 +++ b/codex-rs/tui/src/transcript_view/prompt_header_tests.rs
 @@ -190,10 +190,9 @@ fn mouse_selection_preserves_header_reservation_at_turn_boundaries() {
@@ -4552,7 +4850,7 @@ index dbef394f6a..016713d769 100644
                  };
                  assert_eq!(copied, "10:16 AM");
 diff --git a/codex-rs/tui/src/transcript_view/search_tests.rs b/codex-rs/tui/src/transcript_view/search_tests.rs
-index 97ae276acf..49617f1e7e 100644
+index 97ae276a..49617f1e 100644
 --- a/codex-rs/tui/src/transcript_view/search_tests.rs
 +++ b/codex-rs/tui/src/transcript_view/search_tests.rs
 @@ -2140,11 +2140,8 @@ fn selection_keys_precede_find_and_typing_returns_to_query() {
@@ -4570,7 +4868,7 @@ index 97ae276acf..49617f1e7e 100644
      assert!(view.is_search_editing());
      view.handle_key(
 diff --git a/codex-rs/tui/src/transcript_view/selection_tests.rs b/codex-rs/tui/src/transcript_view/selection_tests.rs
-index 70e0c55d17..c5325e611d 100644
+index 70e0c55d..c5325e61 100644
 --- a/codex-rs/tui/src/transcript_view/selection_tests.rs
 +++ b/codex-rs/tui/src/transcript_view/selection_tests.rs
 @@ -142,20 +142,8 @@ fn copy_shortcuts_clear_selection_only_after_confirmed_delivery() {
@@ -4658,7 +4956,7 @@ index 70e0c55d17..c5325e611d 100644
      };
      assert_eq!(copied, selected);
 diff --git a/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__narrow_selection_and_search_keep_complete_exit_hints.snap b/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__narrow_selection_and_search_keep_complete_exit_hints.snap
-index 56398918e6..4dc42fdcab 100644
+index 56398918..4dc42fdc 100644
 --- a/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__narrow_selection_and_search_keep_complete_exit_hints.snap
 +++ b/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__narrow_selection_and_search_keep_complete_exit_hints.snap
 @@ -5,7 +5,7 @@ expression: "snapshots.join(\"\\n\")"
@@ -4671,7 +4969,7 @@ index 56398918e6..4dc42fdcab 100644
  search=true, 20 columns: enter accept · esc
  search=true, 32 columns: enter accept · esc cancel
 diff --git a/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__selection_hint_threshold.snap b/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__selection_hint_threshold.snap
-index 2c65d8bf16..c1612ec202 100644
+index 2c65d8bf..c1612ec2 100644
 --- a/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__selection_hint_threshold.snap
 +++ b/codex-rs/tui/src/transcript_view/snapshots/codex_tui__transcript_view__footer__tests__selection_hint_threshold.snap
 @@ -6,7 +6,7 @@ searching=false · mouse down
@@ -4694,7 +4992,7 @@ index 2c65d8bf16..c1612ec202 100644
  Find:
 diff --git a/codex-rs/tui/src/tui/alternate_screen_windows_tests.rs b/codex-rs/tui/src/tui/alternate_screen_windows_tests.rs
 new file mode 100644
-index 0000000000..abf0dd2945
+index 00000000..abf0dd29
 --- /dev/null
 +++ b/codex-rs/tui/src/tui/alternate_screen_windows_tests.rs
 @@ -0,0 +1,85 @@
@@ -4784,7 +5082,7 @@ index 0000000000..abf0dd2945
 +    );
 +}
 diff --git a/codex-rs/utils/path-uri/src/platform.rs b/codex-rs/utils/path-uri/src/platform.rs
-index 90cb64efc8..6bf6ead627 100644
+index 90cb64ef..6bf6ead6 100644
 --- a/codex-rs/utils/path-uri/src/platform.rs
 +++ b/codex-rs/utils/path-uri/src/platform.rs
 @@ -7,6 +7,7 @@ use crate::PathConvention;
@@ -4822,7 +5120,7 @@ index 90cb64efc8..6bf6ead627 100644
              Self::Unknown => None,
          }
 diff --git a/codex-rs/utils/pty/src/child_tests.rs b/codex-rs/utils/pty/src/child_tests.rs
-index d6fa63ed9a..52a34f41c1 100644
+index d6fa63ed..52a34f41 100644
 --- a/codex-rs/utils/pty/src/child_tests.rs
 +++ b/codex-rs/utils/pty/src/child_tests.rs
 @@ -120,7 +120,7 @@ fn non_killing_drop_reaps_after_runtime_shutdown() -> anyhow::Result<()> {
@@ -4844,7 +5142,7 @@ index d6fa63ed9a..52a34f41c1 100644
                  libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
              )
 diff --git a/codex-rs/utils/pty/src/pipe_unix_tests.rs b/codex-rs/utils/pty/src/pipe_unix_tests.rs
-index fcb8f3bec1..98e653b7f2 100644
+index fcb8f3be..98e653b7 100644
 --- a/codex-rs/utils/pty/src/pipe_unix_tests.rs
 +++ b/codex-rs/utils/pty/src/pipe_unix_tests.rs
 @@ -41,9 +41,12 @@ async fn descriptor_capture_pressure_falls_back_to_direct_spawn() -> anyhow::Res
@@ -4862,7 +5160,7 @@ index fcb8f3bec1..98e653b7f2 100644
      let mut args = vec!["-c".to_owned(), script, "sh".to_owned()];
      args.extend(targets.iter().map(ToString::to_string));
 diff --git a/codex-rs/windows-sandbox-rs/src/desktop_tests.rs b/codex-rs/windows-sandbox-rs/src/desktop_tests.rs
-index 00d516058f..62e43fc10f 100644
+index 00d51605..62e43fc1 100644
 --- a/codex-rs/windows-sandbox-rs/src/desktop_tests.rs
 +++ b/codex-rs/windows-sandbox-rs/src/desktop_tests.rs
 @@ -7,6 +7,7 @@ use crate::setup::SandboxSetupRequest;
@@ -4902,7 +5200,7 @@ index 00d516058f..62e43fc10f 100644
      ResolvedWindowsSandboxPermissions::try_from_permission_profile_for_workspace_roots(
          &PermissionProfile::workspace_write_with(
 diff --git a/codex-rs/windows-sandbox-rs/src/lib.rs b/codex-rs/windows-sandbox-rs/src/lib.rs
-index 35b1b797ff..4f8db9da27 100644
+index 35b1b797..4f8db9da 100644
 --- a/codex-rs/windows-sandbox-rs/src/lib.rs
 +++ b/codex-rs/windows-sandbox-rs/src/lib.rs
 @@ -239,6 +239,8 @@ pub use acl::ensure_allow_write_aces;
@@ -4915,7 +5213,7 @@ index 35b1b797ff..4f8db9da27 100644
  #[cfg(target_os = "windows")]
  pub use acl::path_has_trusted_system_owner;
 diff --git a/codex-rs/windows-sandbox-rs/src/winutil.rs b/codex-rs/windows-sandbox-rs/src/winutil.rs
-index b09662ae04..3cfb7d3bf9 100644
+index b09662ae..3cfb7d3b 100644
 --- a/codex-rs/windows-sandbox-rs/src/winutil.rs
 +++ b/codex-rs/windows-sandbox-rs/src/winutil.rs
 @@ -6,6 +6,7 @@ use windows_sys::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;

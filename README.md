@@ -1,7 +1,7 @@
 # Codex for illumos (Overlay Repository)
 
 > [!IMPORTANT]
-> This is an unofficial, experimental illumos port of [OpenAI Codex](https://github.com/openai/codex) for `x86_64-unknown-illumos` and `aarch64-unknown-illumos`. It is not an OpenAI-supported release.
+> This is an unofficial, experimental illumos port of [OpenAI Codex](https://github.com/openai/codex) for `x86_64-unknown-illumos`, `aarch64-unknown-illumos`, and `aarch64_be-unknown-illumos`. It is not an OpenAI-supported release.
 
 ## Repository Structure
 
@@ -20,7 +20,7 @@ This repository contains **only** the illumos port patches, cross-compilation to
 
 ## Install Prebuilt Releases
 
-Download the `x86_64-unknown-illumos` or `aarch64-unknown-illumos` archive and matching `.sha256` from [GitHub Releases](https://github.com/gx-song/codex-illumos-port/releases), then follow [`scripts/solaris/INSTALL.md`](scripts/solaris/INSTALL.md).
+Download the `x86_64-unknown-illumos`, `aarch64-unknown-illumos`, or `aarch64_be-unknown-illumos` archive and matching `.sha256` from [GitHub Releases](https://github.com/gx-song/codex-illumos-port/releases), then follow [`scripts/solaris/INSTALL.md`](scripts/solaris/INSTALL.md).
 
 ## Build From Source
 
@@ -32,7 +32,7 @@ git submodule update --init --depth 1 upstream
 ./scripts/apply-patches.sh
 ```
 
-After patching `upstream/`, follow [`scripts/solaris/README.md`](scripts/solaris/README.md) to cross-compile `codex`, `codex-exec-server`, and `codex-code-mode-host` for `x86_64-unknown-illumos` or `aarch64-unknown-illumos`, then package with:
+After patching `upstream/`, follow [`scripts/solaris/README.md`](scripts/solaris/README.md) (or [`scripts/solaris/cross-arm64be/README.md`](scripts/solaris/cross-arm64be/README.md) for big-endian AArch64) to cross-compile `codex`, `codex-exec-server`, and `codex-code-mode-host` for `x86_64-unknown-illumos`, `aarch64-unknown-illumos`, or `aarch64_be-unknown-illumos`, then package with:
 
 ```sh
 ./scripts/solaris/release/make-release-packages.sh
@@ -44,6 +44,7 @@ After patching `upstream/`, follow [`scripts/solaris/README.md`](scripts/solaris
 - [Installation and update guide](scripts/solaris/INSTALL.md)
 - [Latest release notes](scripts/solaris/RELEASE-NOTES.md)
 - [Build, deploy, and configure guide](scripts/solaris/README.md)
+- [Big-endian AArch64 cross-build guide](scripts/solaris/cross-arm64be/README.md)
 - [Rust and dependency porting notes](scripts/solaris/PORTING_NOTES.md)
 - [V8 cross-build notes](scripts/solaris/V8_BUILD.md)
 - [Core feature test matrix](scripts/solaris/CORE_FEATURE_TEST.md)

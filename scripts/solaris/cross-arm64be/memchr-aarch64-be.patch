@@ -1,0 +1,44 @@
+--- a/src/arch/aarch64/memchr.rs
++++ b/src/arch/aarch64/memchr.rs
+@@ -8,7 +8,8 @@
+ 
+ macro_rules! defraw {
+     ($ty:ident, $find:ident, $start:ident, $end:ident, $($needles:ident),+) => {{
+-        #[cfg(target_feature = "neon")]
++        // The NEON movemask assigns offsets in little-endian lane order.
++        #[cfg(all(target_feature = "neon", target_endian = "little"))]
+         {
+             use crate::arch::aarch64::neon::memchr::$ty;
+ 
+@@ -19,12 +20,12 @@
+             // enabled.
+             $ty::new_unchecked($($needles),+).$find($start, $end)
+         }
+-        #[cfg(not(target_feature = "neon"))]
++        #[cfg(not(all(target_feature = "neon", target_endian = "little")))]
+         {
+             use crate::arch::all::memchr::$ty;
+ 
+             debug!(
+-                "no neon feature available, using fallback for {}",
++                "using scalar fallback for {}",
+                 stringify!($ty),
+             );
+             $ty::new($($needles),+).$find($start, $end)
+--- a/src/arch/aarch64/neon/packedpair.rs
++++ b/src/arch/aarch64/neon/packedpair.rs
+@@ -88,11 +88,12 @@
+     /// true then it will always return true.
+     #[inline]
+     pub fn is_available() -> bool {
+-        #[cfg(target_feature = "neon")]
++        // The shared NEON movemask uses little-endian lane order.
++        #[cfg(all(target_feature = "neon", target_endian = "little"))]
+         {
+             true
+         }
+-        #[cfg(not(target_feature = "neon"))]
++        #[cfg(not(all(target_feature = "neon", target_endian = "little")))]
+         {
+             false
+         }

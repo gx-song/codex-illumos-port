@@ -1,0 +1,34 @@
+diff --git a/lld/ELF/Thunks.cpp b/lld/ELF/Thunks.cpp
+index 1f161685..d26220be 100644
+--- a/lld/ELF/Thunks.cpp
++++ b/lld/ELF/Thunks.cpp
+@@ -653,7 +653,8 @@ void AArch64Thunk::writeTo(uint8_t *buf) {
+   }
+   uint64_t s = getAArch64ThunkDestVA(ctx, destination, addend);
+   uint64_t p = getThunkTargetSym()->getVA(ctx);
+-  write32(ctx, buf, 0x14000000); // b S
++  // AArch64 BE8 instructions, unlike data, are always little-endian.
++  llvm::support::endian::write32le(buf, 0x14000000); // b S
+   ctx.target->relocateNoSym(buf, R_AARCH64_CALL26, s - p);
+ }
+ 
+@@ -764,7 +765,7 @@ void AArch64BTILandingPadThunk::writeTo(uint8_t *buf) {
+     writeLong(buf);
+     return;
+   }
+-  write32(ctx, buf, 0xd503245f); // BTI c
++  llvm::support::endian::write32le(buf, 0xd503245f); // BTI c
+   // Control falls through to target in following section.
+ }
+ 
+@@ -789,8 +790,8 @@ bool AArch64BTILandingPadThunk::getMayUseShortThunk() {
+ void AArch64BTILandingPadThunk::writeLong(uint8_t *buf) {
+   uint64_t s = destination.getVA(ctx, addend);
+   uint64_t p = getThunkTargetSym()->getVA(ctx) + 4;
+-  write32(ctx, buf, 0xd503245f);     // BTI c
+-  write32(ctx, buf + 4, 0x14000000); // B S
++  llvm::support::endian::write32le(buf, 0xd503245f);     // BTI c
++  llvm::support::endian::write32le(buf + 4, 0x14000000); // B S
+   ctx.target->relocateNoSym(buf + 4, R_AARCH64_CALL26, s - p);
+ }
+ 

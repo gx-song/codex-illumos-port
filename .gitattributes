@@ -1,2 +1,4 @@
 scripts/solaris/vendor/librusty_v8.a filter=lfs diff=lfs merge=lfs -text
 scripts/solaris/vendor/arm64/librusty_v8.a filter=lfs diff=lfs merge=lfs -text
+scripts/solaris/vendor/arm64be/librusty_v8.a filter=lfs diff=lfs merge=lfs -text
+scripts/solaris/vendor/arm64be/icudtb.dat filter=lfs diff=lfs merge=lfs -text

@@ -402,8 +402,8 @@ Reconnect Desktop to use the new login environment. The compatibility script
 uses the native TCP listener table and accepts the forward only when a single
 IPv4 loopback listener owns its port. The profile adds it to `PATH` only for
 the matching Desktop SSH command. When Desktop uses private Unix socket
-forwarding, the profile selects GNU `mv` from `/usr/gnu/bin` when available
-to support `mv -T`. Remove the profile block when using a Desktop release
+forwarding, the profile uses native `mv -T` where available and falls back to
+`/usr/gnu/bin/mv` on older images. Remove the profile block when using a Desktop release
 with native illumos forwarding checks.
 
 ## Configure a self-hosted gateway
